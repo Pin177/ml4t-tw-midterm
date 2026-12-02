@@ -209,6 +209,43 @@ def fx_changes(cal):
     return pd.DataFrame(out, index=cal)
 
 
+# ---------------------------------------------------------------- AMA
+AMA_N, AMA_FAST, AMA_SLOW, AMA_WARMUP = 10, 2, 30, 30
+AMA_K = (1, 5)
+
+
+def kama(price):
+    """Kaufman AMA 與效率比（規格書 Feature 8、9）。前 AMA_WARMUP 個值設為缺值。"""
+    p = price.to_numpy(dtype=float)
+    change = np.abs(p - np.roll(p, AMA_N))
+    noise = pd.Series(np.abs(np.diff(p, prepend=np.nan))).rolling(AMA_N).sum().to_numpy()
+    er = np.where(noise > 0, change / noise, 0.0)
+    er[:AMA_N] = np.nan
+    fast, slow = 2 / (AMA_FAST + 1), 2 / (AMA_SLOW + 1)
+    sc = (er * (fast - slow) + slow) ** 2
+    ama = np.full(len(p), np.nan)
+    ama[0] = p[0]
+    for i in range(1, len(p)):
+        a = sc[i] if np.isfinite(sc[i]) else slow ** 2
+        ama[i] = ama[i - 1] + a * (p[i] - ama[i - 1])
+    ama[:AMA_WARMUP] = np.nan
+    er[:AMA_WARMUP] = np.nan
+    return pd.Series(ama, index=price.index), pd.Series(er, index=price.index)
+
+
+def ama_features(price, prefix):
+    ama, er = kama(price)
+    out = {f"{prefix}_ama_slope_{k}": ama / ama.shift(k) - 1 for k in AMA_K}
+    out[f"{prefix}_er"] = er
+    return pd.DataFrame(out)
+
+
+def fx_mid():
+    fx = load("usdtwd")
+    fx = fx[(fx["spot_buy"] > 0) & (fx["spot_sell"] > 0)]
+    return ((fx["spot_buy"] + fx["spot_sell"]) / 2).groupby(fx["date"]).last().sort_index()
+
+
 # ---------------------------------------------------------------- 主程式
 def main():
     px, adj = adjusted_0050()
@@ -218,9 +255,11 @@ def main():
 
     p = pd.DataFrame(index=cal)
     # 目標：第 t 天開盤 → 第 t+x-1 天收盤
-    for x in (1, 21, 63):
+    for x in (1, 5, 21, 63):
         p[f"ret_{x}"] = adj["close"].shift(-(x - 1)) / adj["open"] - 1
-    p["vol_1"] = np.sqrt(np.log(px["high"] / px["low"]) ** 2 / (4 * np.log(2))) * np.sqrt(252)
+    park_var = np.log(px["high"] / px["low"]) ** 2 / (4 * np.log(2))
+    for x in (1, 5):  # 第 t ~ t+x-1 天 Parkinson 變異數平均，年化
+        p[f"vol_{x}"] = np.sqrt(park_var.rolling(x).mean().shift(-(x - 1)) * 252)
 
     # 價格類特徵在第 t-1 天收盤算好，shift(1) 移到決策日 t
     opt = option_features(taiex["close"]).reindex(cal)
@@ -233,6 +272,11 @@ def main():
     p["tsmc_rev_accel"] = revenue_accel(cal)
     p["tsmc_bm"] = book_to_market(cal, tsmc["close"])
     p = p.join(fx_changes(cal))
+    # AMA：0050 用第 t-1 天收盤；匯率用日期早於 t 的最後一筆
+    p = p.join(ama_features(adj["close"], "etf0050").shift(1))
+    fx_ama = ama_features(fx_mid(), "usdtwd")
+    p = p.join(pd.DataFrame(fx_ama.reindex(cal - pd.Timedelta(days=1), method="ffill").values,
+                            index=cal, columns=fx_ama.columns))
 
     p = p[p.index <= SCREEN_END]
     OUT.mkdir(parents=True, exist_ok=True)

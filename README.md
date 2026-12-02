@@ -20,7 +20,8 @@ python -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python data/fetch_features.py   # 下載原始資料到 data/raw/finmind/，約 15 分鐘
 .venv/bin/python stages/s01_features.py   # 計算特徵與目標 → data/processed/panel.parquet
-.venv/bin/python stages/s02_screen.py     # 篩選檢定 → reports/
+.venv/bin/python stages/s02_screen.py     # v1 篩選檢定 → reports/feature_screen.*
+(cd stages && ../.venv/bin/python s03_reference.py)  # v2 參考表 → reports/feature_reference.csv
 ```
 
 ## 資料

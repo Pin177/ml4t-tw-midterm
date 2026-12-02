@@ -242,7 +242,7 @@
 | 資料下載（2004–2021） | 完成 |
 | v1 單一 feature 篩選 | 完成，見 `reports/feature_screen.md`（純參考） |
 | 規格書 v2：AMA feature、x/y 天期、改以模型層級判斷 | 完成（2026-12-03） |
-| AMA feature 實作 | 未開始 |
+| AMA feature 實作與 v2 參考表 | 完成，見 `reports/feature_reference.csv` |
 | 模型 A、B、C 與 walk-forward | 未開始 |
 | 回測 | 未開始 |
 | Holdout | 未開始 |
