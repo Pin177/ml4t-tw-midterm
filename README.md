@@ -39,7 +39,8 @@ python -m venv .venv
 
 | 路徑 | 用途 |
 | --- | --- |
-| `docs/feature_spec.md` | 特徵規格書（鎖定） |
+| `docs/methodology.md` | 整體機制、時間軸與注意事項 |
+| `docs/feature_spec.md` | 特徵規格書（v2，鎖定） |
 | `data/fetch_features.py` | 下載原始資料，結束日寫死在 2021-12-31 |
 | `stages/s01_features.py` | 依規格書的時間軸計算特徵與目標 |
 | `stages/s02_screen.py` | IC、區塊 bootstrap、前後半段、placebo、Bonferroni |
