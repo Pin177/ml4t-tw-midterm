@@ -1,51 +1,46 @@
-# ML4T Midterm: Taiwan Equity 52-Week-High and Revenue-Acceleration Strategy
+# 0050 特徵篩選
 
-One complete lap of the ML4T workflow on Taiwanese stocks. The original hypothesis was momentum plus institutional flows and monthly revenue. Screening rejected momentum and flows, so the deployed model uses two features: distance to the 52-week high and revenue acceleration.
+用台指選擇權、台指期、台積電基本面、匯率和波動率等 feature，預測 0050 的報酬與波動。目前在第一階段：逐一檢驗每個 feature 有沒有預測力，還沒有建立策略。
 
-**Result:** the pre-registered holdout test did not pass. Holdout IC 0.037 [-0.003, 0.077]; net Sharpe 1.35 [-0.61, 3.31], above the momentum rule (0.86) and below 0050 (1.84). Full table: [reports/headline_table.md](reports/headline_table.md).
+規格、假說和判斷標準都寫在 [docs/feature_spec.md](docs/feature_spec.md)，在跑任何測試之前已經 commit 鎖定。
 
-## Run it
+## 樣本切分
 
-Python 3.14. From the repository root:
+| 區間 | 用途 |
+| --- | --- |
+| 2004-01 ~ 2021-12 | feature 篩選與建模 |
+| 2022-01 ~ 2026-11 | holdout，最後只跑一次，篩選階段完全不下載 |
+
+## 執行
+
+Python 3.14，從 repo 根目錄：
 
 ```bash
 python -m venv .venv
-.venv/Scripts/python -m pip install -r requirements.txt
-set TWDB_PATH=path/to/tw.db
-.venv/Scripts/python run_all.py
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python data/fetch_features.py   # 下載原始資料到 data/raw/finmind/，約 15 分鐘
+.venv/bin/python stages/s01_features.py   # 計算特徵與目標 → data/processed/panel.parquet
+.venv/bin/python stages/s02_screen.py     # 篩選檢定 → reports/
 ```
 
-The full run takes about 40 minutes. It reproduces the recorded holdout with the frozen spec using `--reproduce`, which changes no decision.
+## 資料
 
-## Data
+全部來自 [FinMind](https://finmindtrade.com/) 公開 API（未使用 token），它轉載證交所、期交所、公開資訊觀測站和台灣銀行的資料，不是官方來源。原始資料不放進 git。
 
-| Data | Source | Download date | In this repo |
-| --- | --- | --- | --- |
-| Daily prices, corporate actions, TAIEX, 0050 | `tw.db`, built by `twdb.py` from TWSE and TPEx | 2026-11-05 snapshot | No, 1.5 GB. Provide `TWDB_PATH` |
-| Foreign and investment-trust net buying | `法人資料/` **source to be filled in** | Files dated 2026-11-03 | Yes |
-| Monthly revenue | MOPS (mopsov.twse.com.tw) | 2026-11-05 | No, `data/fetch_official.py` fetches it |
-| TWSE disposition notices | TWSE | 2026-11-05 | No, fetched |
-| Industry codes | TWSE and TPEx Open API, current values only | 2026-11-05 | No, fetched |
-
-Prices are raw with adjustment factors computed from corporate actions. Revenue is taken as known on the first trading day after the 10th of the next month, and shows the latest published value, so restatements are not separated. Sessions close at 13:30 Taipei time; daily data is treated as known at 15:00.
-
-## Layout
-
-| Path | Purpose |
+| 資料 | 起始 |
 | --- | --- |
-| `setup.yaml` | Trading setup contract, committed before any backtest |
-| `run_log.csv` | Research ledger. Reruns after bug fixes appear as extra rows; the trial count removes duplicates |
-| `stages/s01`-`s07` | Dataset, triage, models, backtest, audit, holdout, results |
-| `stages/simulator.py` | Next-open fills, constraints and costs inside the loop |
-| `notebooks/` | One notebook per stage, 01_setup to 07_results |
-| `data/verify_flows.py` | Checks `法人資料/` against official responses |
-| `reports/` | Tables, figures, audit, holdout result and marker |
+| 0050、台積電、加權指數日線，0050 除息 | 2004 |
+| 台積電月營收 | 2002 |
+| 台積電季報（IFRS） | 2012 Q1 |
+| 台銀美元即期匯率 | 2006 |
+| 台指期、台指選擇權各履約價日行情 | 2004 |
 
-## Why numbers can differ
+## 檔案
 
-- A new `tw.db` or a later revenue download can change values: vendors revise, and new days extend rolling windows.
-- LightGBM and Optuna use fixed seeds and four threads; other machines may differ slightly. The deployed Ridge is not affected by them unless the ladder decision changes.
-
-## Holdout
-
-Run once on commit `bd6cece`, recorded in `reports/holdout_touched.json`. Later commits changed only the replay flag, reporting and documentation.
+| 路徑 | 用途 |
+| --- | --- |
+| `docs/feature_spec.md` | 特徵規格書（鎖定） |
+| `data/fetch_features.py` | 下載原始資料，結束日寫死在 2021-12-31 |
+| `stages/s01_features.py` | 依規格書的時間軸計算特徵與目標 |
+| `stages/s02_screen.py` | IC、區塊 bootstrap、前後半段、placebo、Bonferroni |
+| `reports/` | 篩選結果 |
