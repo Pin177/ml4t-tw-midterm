@@ -22,7 +22,7 @@ python -m venv .venv
 .venv/bin/python stages/s01_features.py   # 計算特徵與目標 → data/processed/panel.parquet
 .venv/bin/python stages/s02_screen.py     # v1 篩選檢定 → reports/feature_screen.*
 (cd stages && ../.venv/bin/python s03_reference.py)  # v2 參考表 → reports/feature_reference.csv
-.venv/bin/python stages/s04_windows.py --until holdout   # 三視窗驗證 → reports/windows/
+.venv/bin/python stages/s04_windows.py --until holdout   # 三視窗驗證（預設第 2 輪）→ reports/windows/
 ```
 
 ## 資料

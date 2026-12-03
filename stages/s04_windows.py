@@ -35,7 +35,7 @@ VARIANTS = {
     "r3_stack": dict(round="3a", out=W / "round3a_exit_stack", c_only=False, xs=(1,), us=(50, 70, 90, 100)),
     "r3_c_only": dict(round="3b", out=W / "round3b_exit_c_only", c_only=True, xs=(1,), us=(50, 70, 90, 100)),
 }
-VARIANT = "stack"
+VARIANT = "c_only"  # 目前的基準版本：第 2 輪（2026-12-03 研究者決定改回）
 PARAMS = ["x", "y", "k", "b", "q", "u"]
 
 WINDOWS = [(1, 2006), (2, 2010), (3, 2014)]  # 每個視窗 8 個日曆年
@@ -431,7 +431,7 @@ def run(until):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--until", choices=["test", "holdout"], required=True)
-    ap.add_argument("--variant", choices=list(VARIANTS), default="stack")
+    ap.add_argument("--variant", choices=list(VARIANTS), default="c_only")
     a = ap.parse_args()
     VARIANT = a.variant
     run(a.until)

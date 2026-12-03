@@ -366,5 +366,5 @@
 | AMA feature 實作與 v2 參考表 | 完成，見 `reports/feature_reference.csv` |
 | 驗證、交易、最佳化流程定案 | 完成（2026-12-03，本文件第 6–11 節） |
 | 實作紀錄 | 見 `docs/implementation_log.md` |
-| 模型 A、B、C 與三視窗驗證 | 第 1 輪完成，見 `reports/windows/summary.md` |
+| 模型與三視窗驗證 | 第 1、2、3a、3b 輪完成；目前基準為第 2 輪，見 `reports/stage_report.md` |
 | 最終 holdout | 未開始 |
