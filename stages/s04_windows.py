@@ -27,8 +27,10 @@ from s01_features import adjusted_0050, load  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 PANEL = ROOT / "data" / "processed" / "panel.parquet"
-OUT = ROOT / "reports" / "windows"
-ROUND = 1
+# 版本：stack = A、B 的預測加 feature 進 C（第 1 輪）；c_only = C 只用 feature（第 2 輪）
+VARIANTS = {"stack": (1, ROOT / "reports" / "windows"), "c_only": (2, ROOT / "reports" / "windows" / "round2_c_only")}
+VARIANT = "stack"
+ROUND, OUT = VARIANTS[VARIANT]
 
 WINDOWS = [(1, 2006), (2, 2010), (3, 2014)]  # 每個視窗 8 個日曆年
 WINDOW_YEARS = 8
@@ -115,7 +117,7 @@ class StackModel:
             self.final[f"vb_{h}"] = ridge(lam_b).fit(X, lv)
             self.lams[f"A{h}"], self.lams[f"B{h}"] = lam_a, lam_b
         # C：A、B 的樣本外預測 + feature
-        Xc = np.column_stack([X] + [oof_ab[c] for c in self.ab_cols])
+        Xc = np.column_stack([X] + [oof_ab[c] for c in self.c_inputs])
         self.c_oof = {}
         for h in (x, y):
             r = d[f"ret_{h}"].to_numpy()
@@ -129,12 +131,17 @@ class StackModel:
     def ab_cols(self):
         return [f"pa_{self.x}", f"pa_{self.y}", f"vb_{self.x}", f"vb_{self.y}"]
 
+    @property
+    def c_inputs(self):
+        """C 的額外輸入：c_only 版本不用 A、B（A、B 仍訓練，只用於對照組與報表）。"""
+        return [] if VARIANT == "c_only" else self.ab_cols
+
     def predict(self, panel, days):
         d = panel.loc[days].dropna(subset=self.cols)
         X = d[self.cols].to_numpy()
         ab = {c: (self.final[c].predict_proba(X)[:, 1] if c.startswith("pa") else self.final[c].predict(X))
               for c in self.ab_cols}
-        Xc = np.column_stack([X] + [ab[c] for c in self.ab_cols])
+        Xc = np.column_stack([X] + [ab[c] for c in self.c_inputs])
         out = pd.DataFrame(index=d.index)
         for h in (self.x, self.y):
             out[f"c_{h}"] = self.final[f"c_{h}"].predict(Xc)
@@ -393,4 +400,8 @@ def run(until):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--until", choices=["test", "holdout"], required=True)
-    run(ap.parse_args().until)
+    ap.add_argument("--variant", choices=list(VARIANTS), default="stack")
+    a = ap.parse_args()
+    VARIANT = a.variant
+    ROUND, OUT = VARIANTS[VARIANT]
+    run(a.until)
