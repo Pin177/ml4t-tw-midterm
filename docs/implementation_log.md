@@ -84,3 +84,7 @@
 - 修正：收盤賣出的那一天原本沒有計入持有天數，已補上（只影響「持有比例」欄位）。
 - 兩種架構都跑：3a（A、B 加 C）、3b（只用 C）。
 
+- 執行：commit 後先跑測試期（出場時機在測試期影響很小），再一次跑完兩種架構的 holdout。輸出 `reports/windows/round3a_exit_stack/`、`round3b_exit_c_only/`，摘要 `reports/windows/round3_summary.md`。
+- 拆解：固定選出的組合、只把 u 改為 100，比較 holdout 報酬，出場時機的貢獻在 −0.5 ~ +2.9 個百分點之間，多數視窗沒有觸發。
+- 累計試驗數 5184 組。
+
