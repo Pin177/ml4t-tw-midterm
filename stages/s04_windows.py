@@ -27,10 +27,16 @@ from s01_features import adjusted_0050, load  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 PANEL = ROOT / "data" / "processed" / "panel.parquet"
-# 版本：stack = A、B 的預測加 feature 進 C（第 1 輪）；c_only = C 只用 feature（第 2 輪）
-VARIANTS = {"stack": (1, ROOT / "reports" / "windows"), "c_only": (2, ROOT / "reports" / "windows" / "round2_c_only")}
+# 版本（輪次、輸出資料夾、C 是否只用 feature、x 候選、收盤賣門檻 u 候選；u = 100 代表永遠開盤賣）
+W = ROOT / "reports" / "windows"
+VARIANTS = {
+    "stack": dict(round="1", out=W, c_only=False, xs=(1, 2), us=(100,)),
+    "c_only": dict(round="2", out=W / "round2_c_only", c_only=True, xs=(1, 2), us=(100,)),
+    "r3_stack": dict(round="3a", out=W / "round3a_exit_stack", c_only=False, xs=(1,), us=(50, 70, 90, 100)),
+    "r3_c_only": dict(round="3b", out=W / "round3b_exit_c_only", c_only=True, xs=(1,), us=(50, 70, 90, 100)),
+}
 VARIANT = "stack"
-ROUND, OUT = VARIANTS[VARIANT]
+PARAMS = ["x", "y", "k", "b", "q", "u"]
 
 WINDOWS = [(1, 2006), (2, 2010), (3, 2014)]  # 每個視窗 8 個日曆年
 WINDOW_YEARS = 8
@@ -38,7 +44,7 @@ SPLIT = (0.6, 0.2, 0.2)
 N_INNER = 5
 LAMBDAS = [0.001, 0.01, 0.1, 1, 10, 100, 1000]
 
-XS, YS, KS = (1, 2), (5, 10, 20), (1, 5)
+YS, KS = (5, 10, 20), (1, 5)
 BS, QS = (60, 65, 70, 80, 90), (20, 30, 40, 50, 60)
 MIN_BUYS = 5
 
@@ -134,7 +140,7 @@ class StackModel:
     @property
     def c_inputs(self):
         """C 的額外輸入：c_only 版本不用 A、B（A、B 仍訓練，只用於對照組與報表）。"""
-        return [] if VARIANT == "c_only" else self.ab_cols
+        return [] if VARIANTS[VARIANT]["c_only"] else self.ab_cols
 
     def predict(self, panel, days):
         d = panel.loc[days].dropna(subset=self.cols)
@@ -179,17 +185,24 @@ class Market:
         self.df = pd.DataFrame({
             "open": raw["open"], "adj_open": adj["open"], "adj_close": adj["close"],
             "lim_up": (np.abs(raw["open"] - up) < 1e-6), "lim_dn": (np.abs(raw["open"] - dn) < 1e-6),
+            "lim_dn_close": (np.abs(raw["close"] - dn) < 1e-6),
         })
         self.df["factor"] = self.df["adj_open"] / self.df["open"]
         t = tick(raw["open"].to_numpy())
         self.df["buy_adj"] = (raw["open"] + SLIP_TICKS * t) * self.df["factor"]
         self.df["sell_adj"] = (raw["open"] - SLIP_TICKS * t) * self.df["factor"]
+        tc = tick(raw["close"].to_numpy())
+        self.df["sell_close_adj"] = (raw["close"] - SLIP_TICKS * tc) * adj["close"] / raw["close"]
 
 
-def backtest(mkt, s, B, Q):
-    """s：時期內每日訊號（index = 決策日）。回傳每日報酬與統計。"""
+def backtest(mkt, s, B, Q, c1=None, U=np.inf):
+    """s：時期內每日訊號（index = 決策日）。回傳每日報酬與統計。
+    c1、U：第 3 輪出場時機。要賣出（s < Q）時，若今天預期報酬 c1 > U，抱到收盤再賣；否則開盤賣。"""
     m = mkt.df.loc[s.index]
     sv = s.to_numpy()
+    c1v = c1.reindex(s.index).to_numpy() if c1 is not None else np.full(len(sv), -np.inf)
+    sc, ldc = m["sell_close_adj"].to_numpy(), m["lim_dn_close"].to_numpy()
+    close_sells = 0
     o_b, o_s, c = m["buy_adj"].to_numpy(), m["sell_adj"].to_numpy(), m["adj_close"].to_numpy()
     lu, ld = m["lim_up"].to_numpy(), m["lim_dn"].to_numpy()
     n = len(sv)
@@ -206,6 +219,14 @@ def backtest(mkt, s, B, Q):
                 prev_c = c[i]
                 days_long += 1
                 continue
+        elif long and sv[i] < Q and c1v[i] > U:
+            if ldc[i]:  # 收盤跌停賣不掉，照常計算今天損益，隔天再判斷
+                blocked += 1
+            else:
+                long, close_sells = False, close_sells + 1
+                rets[i] = sc[i] / prev_c * (1 - COMMISSION - SELL_TAX) - 1
+                days_long += 1  # 收盤才賣，當天整天都持有
+                continue
         elif long and sv[i] < Q:
             if ld[i]:
                 blocked += 1
@@ -217,7 +238,8 @@ def backtest(mkt, s, B, Q):
             rets[i] = c[i] / prev_c - 1
             prev_c = c[i]
             days_long += 1
-    return pd.Series(rets, index=s.index), {"buys": buys, "blocked": blocked, "exposure": days_long / n}
+    return pd.Series(rets, index=s.index), {"buys": buys, "blocked": blocked, "exposure": days_long / n,
+                                            "close_sells": close_sells}
 
 
 def buy_and_hold(mkt, days):
@@ -251,14 +273,15 @@ def neighbours(combo, grid):
             if 0 <= jj < len(values) and jj != j:
                 c = list(combo)
                 c[i] = values[jj]
-                if c[4] < c[3]:  # q < b
+                if c[PARAMS.index("q")] < c[PARAMS.index("b")]:
                     out.append(tuple(c))
     return out
 
 
 def plateau(trials, objective):
-    grid = [list(XS), list(YS), list(KS), list(BS), list(QS)]
-    key = trials.set_index(["x", "y", "k", "b", "q"])
+    v = VARIANTS[VARIANT]
+    grid = [list(v["xs"]), list(YS), list(KS), list(BS), list(QS), list(v["us"])]
+    key = trials.set_index(PARAMS)
     rows = []
     for combo, r in key.iterrows():
         nb = [n for n in neighbours(combo, grid) if n in key.index]
@@ -271,7 +294,7 @@ def plateau(trials, objective):
 
 def choose(trials, objective):
     p = plateau(trials, objective)
-    t = trials.merge(p, on=["x", "y", "k", "b", "q"])
+    t = trials.merge(p, on=PARAMS)
     ok = t[t["buys"] >= MIN_BUYS]
     if ok.empty:
         return None, None, t
@@ -304,6 +327,12 @@ def model_metrics(pred, panel, model, period, w):
     return rows
 
 
+def thresholds(mdl, b, q, u):
+    """門檻都以訓練期樣本外預測的分位數換算；u = 100 代表永遠開盤賣。"""
+    U = np.inf if u >= 100 else np.percentile(mdl.c_oof[mdl.x], u)
+    return np.percentile(mdl.s_oof, b), np.percentile(mdl.s_oof, q), U
+
+
 def spearman(a, b):
     return pd.Series(np.asarray(a)).corr(pd.Series(np.asarray(b)), method="spearman")
 
@@ -318,6 +347,8 @@ def auc(score, label):
 
 
 def run(until):
+    v = VARIANTS[VARIANT]
+    ROUND, OUT = v["round"], v["out"]
     panel = pd.read_parquet(PANEL)
     assert panel.index.max() <= pd.Timestamp("2021-12-31")
     mkt = Market()
@@ -334,21 +365,21 @@ def run(until):
         models, test_pred = {}, {}
         bh_test = stats(buy_and_hold(mkt, per["test"]))
         rows = []
-        for x, y, k in itertools.product(XS, YS, KS):
+        for x, y, k in itertools.product(v["xs"], YS, KS):
             mdl = StackModel(panel, per["train"], x, y, k)
             models[(x, y, k)] = mdl
             pred = mdl.predict(panel, per["test"])
             test_pred[(x, y, k)] = pred
             met_rows += model_metrics(mdl.predict(panel, per["train"]), panel, mdl, "train(in-sample)", w)
             met_rows += model_metrics(pred, panel, mdl, "test", w)
-            for b, q in itertools.product(BS, QS):
+            for b, q, u in itertools.product(BS, QS, v["us"]):
                 if q >= b:
                     continue
-                B, Q = np.percentile(mdl.s_oof, b), np.percentile(mdl.s_oof, q)
-                r, info = backtest(mkt, pred["s"], B, Q)
+                B, Q, U = thresholds(mdl, b, q, u)
+                r, info = backtest(mkt, pred["s"], B, Q, pred[f"c_{x}"], U)
                 st = stats(r)
                 rows.append({"round": ROUND, "commit": commit, "window": w, "x": x, "y": y, "k": k, "b": b, "q": q,
-                             "B": B, "Q": Q, **{f"lam_{kk}": v for kk, v in mdl.lams.items()},
+                             "u": u, "B": B, "Q": Q, "U": U, **{f"lam_{kk}": lv for kk, lv in mdl.lams.items()},
                              "test_sharpe": st["sharpe"], "test_excess": st["total"] - bh_test["total"],
                              "test_total": st["total"], **info})
             print(f"  模型 x={x} y={y} k={k} 完成", flush=True)
@@ -356,29 +387,29 @@ def run(until):
 
         for objective in ("test_sharpe", "test_excess"):
             best_p, best_pt, scored = choose(trials, objective)
-            trials = trials.merge(scored[["x", "y", "k", "b", "q", "plateau", "nb_min", "nb_std"]]
+            trials = trials.merge(scored[PARAMS + ["plateau", "nb_min", "nb_std"]]
                                   .rename(columns={"plateau": f"plateau_{objective}", "nb_min": f"nbmin_{objective}",
                                                    "nb_std": f"nbstd_{objective}"}),
-                                  on=["x", "y", "k", "b", "q"])
+                                  on=PARAMS)
             for kind, best in (("plateau", best_p), ("single_best", best_pt)):
                 if best is None:
                     continue
-                combo = tuple(int(best[c]) for c in ("x", "y", "k", "b", "q"))
+                combo = tuple(int(best[c]) for c in PARAMS)
                 sel_rows.append({"window": w, "objective": objective, "kind": kind,
-                                 **dict(zip(("x", "y", "k", "b", "q"), combo)),
+                                 **dict(zip(PARAMS, combo)),
                                  "plateau_score": best["plateau"], "own_score": best[objective],
                                  "nb_min": best["nb_min"], "nb_std": best["nb_std"], "test_buys": best["buys"]})
                 mdl = models[combo[:3]]
-                B, Q = np.percentile(mdl.s_oof, combo[3]), np.percentile(mdl.s_oof, combo[4])
+                B, Q, U = thresholds(mdl, *combo[3:])
                 periods = ["test"] + (["holdout"] if until == "holdout" else [])
                 for period in periods:
                     pred = test_pred[combo[:3]] if period == "test" else mdl.predict(panel, per["holdout"])
-                    r, info = backtest(mkt, pred["s"], B, Q)
+                    r, info = backtest(mkt, pred["s"], B, Q, pred[f"c_{mdl.x}"], U)
                     bh = stats(buy_and_hold(mkt, per[period]))
                     st = stats(r)
                     res_rows.append({"window": w, "objective": objective, "kind": kind, "period": period,
                                      "start": per[period][0].date(), "end": per[period][-1].date(),
-                                     **dict(zip(("x", "y", "k", "b", "q"), combo)),
+                                     **dict(zip(PARAMS, combo)),
                                      **st, **info, "turnover_per_year": info["buys"] * 2 * 252 / len(r),
                                      "bh_total": bh["total"], "bh_sharpe": bh["sharpe"], "bh_mdd": bh["mdd"],
                                      "excess": st["total"] - bh["total"]})
@@ -403,5 +434,4 @@ if __name__ == "__main__":
     ap.add_argument("--variant", choices=list(VARIANTS), default="stack")
     a = ap.parse_args()
     VARIANT = a.variant
-    ROUND, OUT = VARIANTS[VARIANT]
     run(a.until)
