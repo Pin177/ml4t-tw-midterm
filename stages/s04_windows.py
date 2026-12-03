@@ -384,7 +384,7 @@ def run(until):
     pd.concat(trial_rows).to_csv(OUT / f"trial_log{suffix}.csv", index=False)
     pd.DataFrame(sel_rows).to_csv(OUT / f"selected{suffix}.csv", index=False)
     pd.DataFrame(res_rows).to_csv(OUT / f"results{suffix}.csv", index=False)
-    pd.DataFrame(met_rows).to_csv(OUT / f"model_metrics{suffix}.csv", index=False)
+    pd.DataFrame(met_rows).drop_duplicates().to_csv(OUT / f"model_metrics{suffix}.csv", index=False)
     with pd.option_context("display.width", 250, "display.float_format", "{:.4f}".format):
         print(pd.DataFrame(sel_rows).to_string(index=False))
         print(pd.DataFrame(res_rows).drop(columns=["start", "end"]).to_string(index=False))
