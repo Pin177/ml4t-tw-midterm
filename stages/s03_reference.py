@@ -57,6 +57,27 @@ def measure(p, feat, label, sign, rng):
     }
 
 
+# v4（2026-12-04）新增：另外輸出，不改動 v2 參考表的數字
+FEATURES_V4 = {
+    "etf0050_ama_acc_1": +1, "etf0050_ama_acc_5": +1,
+    "usdtwd_ama_acc_1": -1, "usdtwd_ama_acc_5": -1,
+    "taiex_h_ama_slope_1": +1, "taiex_h_ama_slope_5": +1,
+    "taiex_h_ama_acc_1": +1, "taiex_h_ama_acc_5": +1,
+}
+
+
+def main_v4():
+    p = pd.read_parquet(PANEL)
+    assert p.index.max() <= pd.Timestamp("2021-12-31")
+    rng = np.random.default_rng(20261204)
+    feats = {f: sg for f, sg in FEATURES_V4.items() if f in p.columns}
+    rows = [measure(p, f, f"ret_{h}", sg, rng) for f, sg in feats.items() for h in (X, Y)]
+    r = pd.DataFrame(rows)
+    r.to_csv(OUT.with_name("feature_reference_v4.csv"), index=False)
+    with pd.option_context("display.width", 250, "display.float_format", "{:.3f}".format):
+        print(r.drop(columns=["start"]).to_string(index=False))
+
+
 def main():
     p = pd.read_parquet(PANEL)
     assert p.index.max() <= pd.Timestamp("2021-12-31")
@@ -70,4 +91,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    main_v4() if "--v4" in sys.argv else main()

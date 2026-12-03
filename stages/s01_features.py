@@ -235,9 +235,27 @@ def kama(price):
 
 def ama_features(price, prefix):
     ama, er = kama(price)
-    out = {f"{prefix}_ama_slope_{k}": ama / ama.shift(k) - 1 for k in AMA_K}
+    out = {}
+    for k in AMA_K:
+        slope = ama / ama.shift(k) - 1
+        out[f"{prefix}_ama_slope_{k}"] = slope
+        out[f"{prefix}_ama_acc_{k}"] = slope - slope.shift(k)  # 規格書 Feature 10、11
     out[f"{prefix}_er"] = er
     return pd.DataFrame(out)
+
+
+def taiex_hourly_features(cal):
+    """Feature 11：加權指數小時線 AMA。第 d 天最後一根小時線的狀態，移到下一個交易日使用。"""
+    path = ROOT / "data" / "processed" / "taiex_hourly.parquet"
+    if not path.exists():
+        return pd.DataFrame(index=cal)
+    h = pd.read_parquet(path).sort_values(["date", "hour"]).reset_index(drop=True)
+    h = h[h["date"] <= SCREEN_END]
+    f = ama_features(h["close"], "taiex_h")
+    f = f[[c for c in f.columns if "_ama_" in c]]
+    f["date"] = h["date"].to_numpy()
+    daily = f.groupby("date").last()  # 收盤時（最後一根）的狀態
+    return daily.reindex(cal).shift(1)
 
 
 def fx_mid():
@@ -277,6 +295,7 @@ def main():
     fx_ama = ama_features(fx_mid(), "usdtwd")
     p = p.join(pd.DataFrame(fx_ama.reindex(cal - pd.Timedelta(days=1), method="ffill").values,
                             index=cal, columns=fx_ama.columns))
+    p = p.join(taiex_hourly_features(cal))
 
     p = p[p.index <= SCREEN_END]
     OUT.mkdir(parents=True, exist_ok=True)
