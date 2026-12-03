@@ -255,10 +255,10 @@ def main():
 
     p = pd.DataFrame(index=cal)
     # 目標：第 t 天開盤 → 第 t+x-1 天收盤
-    for x in (1, 5, 21, 63):
+    for x in (1, 2, 5, 10, 20, 21, 63):
         p[f"ret_{x}"] = adj["close"].shift(-(x - 1)) / adj["open"] - 1
     park_var = np.log(px["high"] / px["low"]) ** 2 / (4 * np.log(2))
-    for x in (1, 5):  # 第 t ~ t+x-1 天 Parkinson 變異數平均，年化
+    for x in (1, 2, 5, 10, 20):  # 第 t ~ t+x-1 天 Parkinson 變異數平均，年化
         p[f"vol_{x}"] = np.sqrt(park_var.rolling(x).mean().shift(-(x - 1)) * 252)
 
     # 價格類特徵在第 t-1 天收盤算好，shift(1) 移到決策日 t

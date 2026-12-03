@@ -1,0 +1,396 @@
+"""三個獨立 8 年視窗的模型訓練、參數最佳化與回測（docs/methodology.md 第 6–11 節）。
+
+用法：
+    python stages/s04_windows.py --until test      # 只跑到測試期（不看段內 holdout）
+    python stages/s04_windows.py --until holdout   # 三個視窗一次跑完，含段內 holdout
+
+輸出（reports/windows/）：
+    trial_log.csv        每個視窗 × 每組參數的測試期成績與高原分數
+    selected.csv         每個視窗 × 每個目標選出的參數
+    results.csv          選出參數在測試期、段內 holdout 的回測成績與買進持有對照
+    model_metrics.csv    模型 A、B、C 與對照組在各時期的預測表現
+"""
+import argparse
+import itertools
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression, Ridge
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from s01_features import adjusted_0050, load  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+PANEL = ROOT / "data" / "processed" / "panel.parquet"
+OUT = ROOT / "reports" / "windows"
+ROUND = 1
+
+WINDOWS = [(1, 2006), (2, 2010), (3, 2014)]  # 每個視窗 8 個日曆年
+WINDOW_YEARS = 8
+SPLIT = (0.6, 0.2, 0.2)
+N_INNER = 5
+LAMBDAS = [0.001, 0.01, 0.1, 1, 10, 100, 1000]
+
+XS, YS, KS = (1, 2), (5, 10, 20), (1, 5)
+BS, QS = (60, 65, 70, 80, 90), (20, 30, 40, 50, 60)
+MIN_BUYS = 5
+
+COMMISSION, SELL_TAX, SLIP_TICKS = 0.001425, 0.001, 2
+
+
+def feature_cols(k):
+    return ["tx_basis", "iv30", "rv20", "vrp", "usdtwd_chg_1", "usdtwd_chg_5", "usdtwd_chg_20",
+            f"usdtwd_ama_slope_{k}", "usdtwd_er", f"etf0050_ama_slope_{k}", "etf0050_er", "tsmc_rev_accel"]
+
+
+# ============================================================ 視窗切分
+def window_periods(cal, start_year):
+    days = cal[(cal >= pd.Timestamp(start_year, 1, 1)) & (cal < pd.Timestamp(start_year + WINDOW_YEARS, 1, 1))]
+    n = len(days)
+    a, b = int(round(n * SPLIT[0])), int(round(n * (SPLIT[0] + SPLIT[1])))
+    return {"train": days[:a], "test": days[a:b], "holdout": days[b:]}
+
+
+# ============================================================ 模型
+def ridge(lam):
+    return make_pipeline(StandardScaler(), Ridge(alpha=lam))
+
+
+def logit(lam):
+    return make_pipeline(StandardScaler(), LogisticRegression(C=1 / lam, max_iter=2000))
+
+
+def inner_folds(n, gap):
+    """訓練期切 N_INNER 段連續區塊；每段前後各刪 gap 列，避免目標重疊。"""
+    edges = np.linspace(0, n, N_INNER + 1).astype(int)
+    for s, e in zip(edges[:-1], edges[1:]):
+        tr = np.r_[0:max(s - gap, 0), min(e + gap, n):n]
+        yield tr, np.arange(s, e)
+
+
+def cv_select(make, X, y, folds, classify):
+    """依內層折的樣本外損失挑 λ，回傳 (λ, 該 λ 的樣本外預測)。"""
+    best = None
+    for lam in LAMBDAS:
+        oof = np.full(len(y), np.nan)
+        for tr, te in folds:
+            m = make(lam).fit(X[tr], y[tr])
+            oof[te] = m.predict_proba(X[te])[:, 1] if classify else m.predict(X[te])
+        if classify:
+            p = np.clip(oof, 1e-6, 1 - 1e-6)
+            loss = -np.mean(y * np.log(p) + (1 - y) * np.log(1 - p))
+        else:
+            loss = np.mean((oof - y) ** 2)
+        if best is None or loss < best[0]:
+            best = (loss, lam, oof)
+    return best[1], best[2]
+
+
+class StackModel:
+    """一組 (x, y, k) 在一個視窗訓練期上的 A、B、C 模型（methodology 6.1）。"""
+
+    def __init__(self, panel, train_days, x, y, k):
+        self.x, self.y, self.k = x, y, k
+        self.cols = feature_cols(k)
+        d = panel.loc[train_days]
+        # 訓練期最後 y-1 天的目標會跨進測試期，刪除
+        d = d.iloc[: len(d) - (y - 1)] if y > 1 else d
+        need = self.cols + [f"ret_{x}", f"ret_{y}", f"vol_{x}", f"vol_{y}"]
+        d = d.dropna(subset=need)
+        self.train_index = d.index
+        X = d[self.cols].to_numpy()
+        folds = list(inner_folds(len(d), y))
+        self.lams, self.final, oof_ab = {}, {}, {}
+        for h in (x, y):
+            up = (d[f"ret_{h}"] > 0).astype(int).to_numpy()
+            lv = np.log(np.maximum(d[f"vol_{h}"].to_numpy(), 0.01))
+            lam_a, oof_ab[f"pa_{h}"] = cv_select(logit, X, up, folds, True)
+            lam_b, oof_ab[f"vb_{h}"] = cv_select(ridge, X, lv, folds, False)
+            self.final[f"pa_{h}"] = logit(lam_a).fit(X, up)
+            self.final[f"vb_{h}"] = ridge(lam_b).fit(X, lv)
+            self.lams[f"A{h}"], self.lams[f"B{h}"] = lam_a, lam_b
+        # C：A、B 的樣本外預測 + feature
+        Xc = np.column_stack([X] + [oof_ab[c] for c in self.ab_cols])
+        self.c_oof = {}
+        for h in (x, y):
+            r = d[f"ret_{h}"].to_numpy()
+            lam_c, self.c_oof[h] = cv_select(ridge, Xc, r, folds, False)
+            self.final[f"c_{h}"] = ridge(lam_c).fit(Xc, r)
+            self.lams[f"C{h}"] = lam_c
+        # 門檻基準：訓練期樣本外 s
+        self.s_oof = self.c_oof[y] - self.c_oof[x]
+
+    @property
+    def ab_cols(self):
+        return [f"pa_{self.x}", f"pa_{self.y}", f"vb_{self.x}", f"vb_{self.y}"]
+
+    def predict(self, panel, days):
+        d = panel.loc[days].dropna(subset=self.cols)
+        X = d[self.cols].to_numpy()
+        ab = {c: (self.final[c].predict_proba(X)[:, 1] if c.startswith("pa") else self.final[c].predict(X))
+              for c in self.ab_cols}
+        Xc = np.column_stack([X] + [ab[c] for c in self.ab_cols])
+        out = pd.DataFrame(index=d.index)
+        for h in (self.x, self.y):
+            out[f"c_{h}"] = self.final[f"c_{h}"].predict(Xc)
+            # 對照組：(2p-1) × 預期幅度
+            out[f"base_{h}"] = (2 * ab[f"pa_{h}"] - 1) * np.exp(ab[f"vb_{h}"]) * np.sqrt(h / 252)
+            out[f"pa_{h}"], out[f"vb_{h}"] = ab[f"pa_{h}"], ab[f"vb_{h}"]
+        out["s"] = out[f"c_{self.y}"] - out[f"c_{self.x}"]
+        out["s_base"] = out[f"base_{self.y}"] - out[f"base_{self.x}"]
+        return out
+
+
+# ============================================================ 回測
+def tick(price):
+    return np.where(price < 50, 0.01, 0.05)
+
+
+def limit_prices(raw, ref_prev):
+    """漲跌停價：前一日收盤（除息日用參考價）× (1 ± 幅度)，依升降單位取整。"""
+    pct = np.where(raw.index < pd.Timestamp("2015-06-01"), 0.07, 0.10)
+    up_raw, dn_raw = ref_prev * (1 + pct), ref_prev * (1 - pct)
+    up = np.floor(up_raw / tick(up_raw) + 1e-9) * tick(up_raw)
+    dn = np.ceil(dn_raw / tick(dn_raw) - 1e-9) * tick(dn_raw)
+    return up, dn
+
+
+class Market:
+    def __init__(self):
+        raw, adj = adjusted_0050()
+        div = load("div_0050").set_index("date")
+        prev_close = raw["close"].shift(1)
+        ref = prev_close.copy()
+        common = ref.index.intersection(div.index)
+        ref.loc[common] = div.loc[common, "after_price"]  # 除息日用參考價
+        up, dn = limit_prices(raw, ref.to_numpy())
+        self.df = pd.DataFrame({
+            "open": raw["open"], "adj_open": adj["open"], "adj_close": adj["close"],
+            "lim_up": (np.abs(raw["open"] - up) < 1e-6), "lim_dn": (np.abs(raw["open"] - dn) < 1e-6),
+        })
+        self.df["factor"] = self.df["adj_open"] / self.df["open"]
+        t = tick(raw["open"].to_numpy())
+        self.df["buy_adj"] = (raw["open"] + SLIP_TICKS * t) * self.df["factor"]
+        self.df["sell_adj"] = (raw["open"] - SLIP_TICKS * t) * self.df["factor"]
+
+
+def backtest(mkt, s, B, Q):
+    """s：時期內每日訊號（index = 決策日）。回傳每日報酬與統計。"""
+    m = mkt.df.loc[s.index]
+    sv = s.to_numpy()
+    o_b, o_s, c = m["buy_adj"].to_numpy(), m["sell_adj"].to_numpy(), m["adj_close"].to_numpy()
+    lu, ld = m["lim_up"].to_numpy(), m["lim_dn"].to_numpy()
+    n = len(sv)
+    rets = np.zeros(n)
+    long, buys, blocked, days_long = False, 0, 0, 0
+    prev_c = np.nan
+    for i in range(n):
+        if not long and sv[i] > B:
+            if lu[i]:
+                blocked += 1
+            else:
+                long, buys = True, buys + 1
+                rets[i] = (1 - COMMISSION) * c[i] / o_b[i] - 1
+                prev_c = c[i]
+                days_long += 1
+                continue
+        elif long and sv[i] < Q:
+            if ld[i]:
+                blocked += 1
+            else:
+                long = False
+                rets[i] = o_s[i] / prev_c * (1 - COMMISSION - SELL_TAX) - 1
+                continue
+        if long:
+            rets[i] = c[i] / prev_c - 1
+            prev_c = c[i]
+            days_long += 1
+    return pd.Series(rets, index=s.index), {"buys": buys, "blocked": blocked, "exposure": days_long / n}
+
+
+def buy_and_hold(mkt, days):
+    m = mkt.df.loc[days]
+    c = m["adj_close"].to_numpy()
+    r = np.empty(len(c))
+    r[0] = (1 - COMMISSION) * c[0] / m["buy_adj"].iloc[0] - 1
+    r[1:] = c[1:] / c[:-1] - 1
+    return pd.Series(r, index=days)
+
+
+def stats(r):
+    eq = (1 + r).cumprod()
+    total = eq.iloc[-1] - 1
+    sd = r.std()
+    return {
+        "total": total,
+        "annual": (1 + total) ** (252 / len(r)) - 1,
+        "sharpe": r.mean() / sd * np.sqrt(252) if sd > 0 else 0.0,
+        "mdd": (eq / eq.cummax() - 1).min(),
+    }
+
+
+# ============================================================ 參數高原
+def neighbours(combo, grid):
+    """只有一個參數差一格的組合（methodology 9.3）。"""
+    out = []
+    for i, values in enumerate(grid):
+        j = values.index(combo[i])
+        for jj in (j - 1, j + 1):
+            if 0 <= jj < len(values) and jj != j:
+                c = list(combo)
+                c[i] = values[jj]
+                if c[4] < c[3]:  # q < b
+                    out.append(tuple(c))
+    return out
+
+
+def plateau(trials, objective):
+    grid = [list(XS), list(YS), list(KS), list(BS), list(QS)]
+    key = trials.set_index(["x", "y", "k", "b", "q"])
+    rows = []
+    for combo, r in key.iterrows():
+        nb = [n for n in neighbours(combo, grid) if n in key.index]
+        vals = key.loc[nb, objective].to_numpy() if nb else np.array([])
+        allv = np.r_[r[objective], vals]
+        rows.append({"plateau": allv.mean(), "nb_min": vals.min() if len(vals) else np.nan,
+                     "nb_std": vals.std() if len(vals) else np.nan, "n_nb": len(vals)})
+    return pd.DataFrame(rows, index=key.index).reset_index()
+
+
+def choose(trials, objective):
+    p = plateau(trials, objective)
+    t = trials.merge(p, on=["x", "y", "k", "b", "q"])
+    ok = t[t["buys"] >= MIN_BUYS]
+    if ok.empty:
+        return None, None, t
+    best_plateau = ok.sort_values(["plateau", "buys"], ascending=False).iloc[0]
+    best_point = ok.sort_values([objective, "buys"], ascending=False).iloc[0]
+    return best_plateau, best_point, t
+
+
+# ============================================================ 主流程
+def model_metrics(pred, panel, model, period, w):
+    rows = []
+    d = pred.join(panel[[f"ret_{model.x}", f"ret_{model.y}"]])
+    for h in (model.x, model.y):
+        dd = d.dropna(subset=[f"ret_{h}"])
+        if len(dd) < 30:
+            continue
+        r = dd[f"ret_{h}"]
+        rows.append({
+            "window": w, "period": period, "x": model.x, "y": model.y, "k": model.k, "horizon": h, "n": len(dd),
+            "auc_A": auc(dd[f"pa_{h}"].to_numpy(), (r > 0).to_numpy()),
+            "ic_B": spearman(dd[f"vb_{h}"], panel.loc[dd.index, f"vol_{h}"]),
+            "ic_C": spearman(dd[f"c_{h}"], r), "ic_base": spearman(dd[f"base_{h}"], r),
+            "hit_C": np.mean(np.sign(dd[f"c_{h}"]) == np.sign(r)),
+        })
+    dd = d.dropna(subset=[f"ret_{model.x}", f"ret_{model.y}"])
+    if len(dd) >= 30:
+        realized = dd[f"ret_{model.y}"] - dd[f"ret_{model.x}"]
+        rows.append({"window": w, "period": period, "x": model.x, "y": model.y, "k": model.k, "horizon": "y-x",
+                     "n": len(dd), "ic_C": spearman(dd["s"], realized), "ic_base": spearman(dd["s_base"], realized)})
+    return rows
+
+
+def spearman(a, b):
+    return pd.Series(np.asarray(a)).corr(pd.Series(np.asarray(b)), method="spearman")
+
+
+def auc(score, label):
+    label = label.astype(bool)
+    pos, neg = score[label], score[~label]
+    if len(pos) == 0 or len(neg) == 0:
+        return np.nan
+    ranks = pd.Series(score).rank().to_numpy()
+    return (ranks[label].sum() - len(pos) * (len(pos) + 1) / 2) / (len(pos) * len(neg))
+
+
+def run(until):
+    panel = pd.read_parquet(PANEL)
+    assert panel.index.max() <= pd.Timestamp("2021-12-31")
+    mkt = Market()
+    cal = panel.index
+    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
+                            cwd=ROOT).stdout.strip()
+    trial_rows, sel_rows, res_rows, met_rows = [], [], [], []
+
+    for w, start in WINDOWS:
+        per = window_periods(cal, start)
+        print(f"視窗 {w}: 訓練 {per['train'][0].date()}~{per['train'][-1].date()}  "
+              f"測試 {per['test'][0].date()}~{per['test'][-1].date()}  "
+              f"holdout {per['holdout'][0].date()}~{per['holdout'][-1].date()}", flush=True)
+        models, test_pred = {}, {}
+        bh_test = stats(buy_and_hold(mkt, per["test"]))
+        rows = []
+        for x, y, k in itertools.product(XS, YS, KS):
+            mdl = StackModel(panel, per["train"], x, y, k)
+            models[(x, y, k)] = mdl
+            pred = mdl.predict(panel, per["test"])
+            test_pred[(x, y, k)] = pred
+            met_rows += model_metrics(mdl.predict(panel, per["train"]), panel, mdl, "train(in-sample)", w)
+            met_rows += model_metrics(pred, panel, mdl, "test", w)
+            for b, q in itertools.product(BS, QS):
+                if q >= b:
+                    continue
+                B, Q = np.percentile(mdl.s_oof, b), np.percentile(mdl.s_oof, q)
+                r, info = backtest(mkt, pred["s"], B, Q)
+                st = stats(r)
+                rows.append({"round": ROUND, "commit": commit, "window": w, "x": x, "y": y, "k": k, "b": b, "q": q,
+                             "B": B, "Q": Q, **{f"lam_{kk}": v for kk, v in mdl.lams.items()},
+                             "test_sharpe": st["sharpe"], "test_excess": st["total"] - bh_test["total"],
+                             "test_total": st["total"], **info})
+            print(f"  模型 x={x} y={y} k={k} 完成", flush=True)
+        trials = pd.DataFrame(rows)
+
+        for objective in ("test_sharpe", "test_excess"):
+            best_p, best_pt, scored = choose(trials, objective)
+            trials = trials.merge(scored[["x", "y", "k", "b", "q", "plateau", "nb_min", "nb_std"]]
+                                  .rename(columns={"plateau": f"plateau_{objective}", "nb_min": f"nbmin_{objective}",
+                                                   "nb_std": f"nbstd_{objective}"}),
+                                  on=["x", "y", "k", "b", "q"])
+            for kind, best in (("plateau", best_p), ("single_best", best_pt)):
+                if best is None:
+                    continue
+                combo = tuple(int(best[c]) for c in ("x", "y", "k", "b", "q"))
+                sel_rows.append({"window": w, "objective": objective, "kind": kind,
+                                 **dict(zip(("x", "y", "k", "b", "q"), combo)),
+                                 "plateau_score": best["plateau"], "own_score": best[objective],
+                                 "nb_min": best["nb_min"], "nb_std": best["nb_std"], "test_buys": best["buys"]})
+                mdl = models[combo[:3]]
+                B, Q = np.percentile(mdl.s_oof, combo[3]), np.percentile(mdl.s_oof, combo[4])
+                periods = ["test"] + (["holdout"] if until == "holdout" else [])
+                for period in periods:
+                    pred = test_pred[combo[:3]] if period == "test" else mdl.predict(panel, per["holdout"])
+                    r, info = backtest(mkt, pred["s"], B, Q)
+                    bh = stats(buy_and_hold(mkt, per[period]))
+                    st = stats(r)
+                    res_rows.append({"window": w, "objective": objective, "kind": kind, "period": period,
+                                     "start": per[period][0].date(), "end": per[period][-1].date(),
+                                     **dict(zip(("x", "y", "k", "b", "q"), combo)),
+                                     **st, **info, "turnover_per_year": info["buys"] * 2 * 252 / len(r),
+                                     "bh_total": bh["total"], "bh_sharpe": bh["sharpe"], "bh_mdd": bh["mdd"],
+                                     "excess": st["total"] - bh["total"]})
+                    if period == "holdout" and kind == "plateau":
+                        met_rows += model_metrics(pred, panel, mdl, "holdout", w)
+        trial_rows.append(trials)
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    suffix = "" if until == "holdout" else "_testonly"
+    pd.concat(trial_rows).to_csv(OUT / f"trial_log{suffix}.csv", index=False)
+    pd.DataFrame(sel_rows).to_csv(OUT / f"selected{suffix}.csv", index=False)
+    pd.DataFrame(res_rows).to_csv(OUT / f"results{suffix}.csv", index=False)
+    pd.DataFrame(met_rows).to_csv(OUT / f"model_metrics{suffix}.csv", index=False)
+    with pd.option_context("display.width", 250, "display.float_format", "{:.4f}".format):
+        print(pd.DataFrame(sel_rows).to_string(index=False))
+        print(pd.DataFrame(res_rows).drop(columns=["start", "end"]).to_string(index=False))
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--until", choices=["test", "holdout"], required=True)
+    run(ap.parse_args().until)
