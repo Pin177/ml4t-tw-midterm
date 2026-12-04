@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from sklearn.linear_model import LogisticRegression, Ridge
+from sklearn.linear_model import ElasticNet, LogisticRegression, Ridge
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
@@ -34,6 +34,8 @@ VARIANTS = {
     "c_only": dict(round="2", out=W / "round2_c_only", c_only=True, xs=(1, 2), us=(100,)),
     "r3_stack": dict(round="3a", out=W / "round3a_exit_stack", c_only=False, xs=(1,), us=(50, 70, 90, 100)),
     "r3_c_only": dict(round="3b", out=W / "round3b_exit_c_only", c_only=True, xs=(1,), us=(50, 70, 90, 100)),
+    # 第 4 輪：完整 22 個 feature（k = 0 代表兩種 AMA 天數都放入），C 用 Elastic Net
+    "r4_enet": dict(round="4", out=W / "round4_enet", c_only=True, xs=(1, 2), us=(100,), ks=(0,), model="enet"),
 }
 VARIANT = "c_only"  # 目前的基準版本：第 2 輪（2026-12-03 研究者決定改回）
 PARAMS = ["x", "y", "k", "b", "q", "u"]
@@ -44,7 +46,7 @@ SPLIT = (0.6, 0.2, 0.2)
 N_INNER = 5
 LAMBDAS = [0.001, 0.01, 0.1, 1, 10, 100, 1000]
 
-YS, KS = (5, 10, 20), (1, 5)
+YS = (5, 10, 20)
 BS, QS = (60, 65, 70, 80, 90), (20, 30, 40, 50, 60)
 MIN_BUYS = 5
 
@@ -52,6 +54,11 @@ COMMISSION, SELL_TAX, SLIP_TICKS = 0.001425, 0.001, 2
 
 
 def feature_cols(k):
+    if k == 0:  # 第 4 輪完整版
+        return ["tx_basis", "iv30", "rv20", "vrp", "usdtwd_chg_1", "usdtwd_chg_5", "usdtwd_chg_20", "usdtwd_er",
+                "etf0050_er", "tsmc_rev_accel"] + [
+            f"{p}_{kind}_{kk}" for p in ("usdtwd_ama", "etf0050_ama", "taiex_h_ama")
+            for kind in ("slope", "acc") for kk in (1, 5)]
     return ["tx_basis", "iv30", "rv20", "vrp", "usdtwd_chg_1", "usdtwd_chg_5", "usdtwd_chg_20",
             f"usdtwd_ama_slope_{k}", "usdtwd_er", f"etf0050_ama_slope_{k}", "etf0050_er", "tsmc_rev_accel"]
 
@@ -65,6 +72,41 @@ def window_periods(cal, start_year):
 
 
 # ============================================================ 模型
+class ENet:
+    """Elastic Net：feature 標準化、目標除以訓練期標準差後再配適，預測時乘回來。"""
+
+    def __init__(self, alpha, l1):
+        self.alpha, self.l1 = alpha, l1
+
+    def fit(self, X, y):
+        self.sc = StandardScaler().fit(X)
+        self.ysd = y.std() or 1.0
+        self.m = ElasticNet(alpha=self.alpha, l1_ratio=self.l1, max_iter=20000).fit(self.sc.transform(X), y / self.ysd)
+        self.coef_ = self.m.coef_
+        return self
+
+    def predict(self, X):
+        return self.m.predict(self.sc.transform(X)) * self.ysd
+
+
+ENET_ALPHAS = [0.0003, 0.001, 0.003, 0.01, 0.03, 0.1, 0.3]
+ENET_L1 = [0.1, 0.5, 0.9]
+
+
+def enet_select(X, y, folds):
+    """依內層折的樣本外均方誤差挑 (alpha, l1_ratio)；回傳參數字串、樣本外預測、用整個訓練期配適的模型。"""
+    best = None
+    for l1, a in itertools.product(ENET_L1, ENET_ALPHAS):
+        oof = np.full(len(y), np.nan)
+        for tr, te in folds:
+            oof[te] = ENet(a, l1).fit(X[tr], y[tr]).predict(X[te])
+        loss = np.mean((oof - y) ** 2)
+        if best is None or loss < best[0]:
+            best = (loss, a, l1, oof)
+    _, a, l1, oof = best
+    return f"a={a},l1={l1}", oof, ENet(a, l1).fit(X, y)
+
+
 def ridge(lam):
     return make_pipeline(StandardScaler(), Ridge(alpha=lam))
 
@@ -127,11 +169,25 @@ class StackModel:
         self.c_oof = {}
         for h in (x, y):
             r = d[f"ret_{h}"].to_numpy()
-            lam_c, self.c_oof[h] = cv_select(ridge, Xc, r, folds, False)
-            self.final[f"c_{h}"] = ridge(lam_c).fit(Xc, r)
+            if VARIANTS[VARIANT].get("model") == "enet":
+                lam_c, self.c_oof[h], self.final[f"c_{h}"] = enet_select(Xc, r, folds)
+            else:
+                lam_c, self.c_oof[h] = cv_select(ridge, Xc, r, folds, False)
+                self.final[f"c_{h}"] = ridge(lam_c).fit(Xc, r)
             self.lams[f"C{h}"] = lam_c
+        # 第 4 輪：所有 C 係數都是 0 時沒有訊號，不交易
+        if VARIANTS[VARIANT].get("model") == "enet" and all(
+                not np.any(self.final[f"c_{h}"].coef_) for h in (x, y)):
+            self.no_signal = True
         # 門檻基準：訓練期樣本外 s
         self.s_oof = self.c_oof[y] - self.c_oof[x]
+
+    no_signal = False
+
+    def coefficients(self):
+        """C 的係數（feature 已標準化，目標除以訓練期標準差），供第 4 輪記錄權重。"""
+        names = self.cols + self.c_inputs
+        return {h: pd.Series(self.final[f"c_{h}"].coef_, index=names) for h in (self.x, self.y)}
 
     @property
     def ab_cols(self):
@@ -154,7 +210,7 @@ class StackModel:
             # 對照組：(2p-1) × 預期幅度
             out[f"base_{h}"] = (2 * ab[f"pa_{h}"] - 1) * np.exp(ab[f"vb_{h}"]) * np.sqrt(h / 252)
             out[f"pa_{h}"], out[f"vb_{h}"] = ab[f"pa_{h}"], ab[f"vb_{h}"]
-        out["s"] = out[f"c_{self.y}"] - out[f"c_{self.x}"]
+        out["s"] = np.nan if self.no_signal else out[f"c_{self.y}"] - out[f"c_{self.x}"]
         out["s_base"] = out[f"base_{self.y}"] - out[f"base_{self.x}"]
         return out
 
@@ -280,7 +336,7 @@ def neighbours(combo, grid):
 
 def plateau(trials, objective):
     v = VARIANTS[VARIANT]
-    grid = [list(v["xs"]), list(YS), list(KS), list(BS), list(QS), list(v["us"])]
+    grid = [list(v["xs"]), list(YS), list(v.get("ks", (1, 5))), list(BS), list(QS), list(v["us"])]
     key = trials.set_index(PARAMS)
     rows = []
     for combo, r in key.iterrows():
@@ -355,7 +411,7 @@ def run(until):
     cal = panel.index
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
                             cwd=ROOT).stdout.strip()
-    trial_rows, sel_rows, res_rows, met_rows = [], [], [], []
+    trial_rows, sel_rows, res_rows, met_rows, coef_rows = [], [], [], [], []
 
     for w, start in WINDOWS:
         per = window_periods(cal, start)
@@ -365,9 +421,14 @@ def run(until):
         models, test_pred = {}, {}
         bh_test = stats(buy_and_hold(mkt, per["test"]))
         rows = []
-        for x, y, k in itertools.product(v["xs"], YS, KS):
+        for x, y, k in itertools.product(v["xs"], YS, v.get("ks", (1, 5))):
             mdl = StackModel(panel, per["train"], x, y, k)
             models[(x, y, k)] = mdl
+            if v.get("model") == "enet":
+                for h, cs in mdl.coefficients().items():
+                    for f, cval in cs.items():
+                        coef_rows.append({"window": w, "x": x, "y": y, "horizon": h, "feature": f, "coef": cval,
+                                          "params": mdl.lams[f"C{h}"], "no_signal": mdl.no_signal})
             pred = mdl.predict(panel, per["test"])
             test_pred[(x, y, k)] = pred
             met_rows += model_metrics(mdl.predict(panel, per["train"]), panel, mdl, "train(in-sample)", w)
@@ -423,6 +484,8 @@ def run(until):
     pd.DataFrame(sel_rows).to_csv(OUT / f"selected{suffix}.csv", index=False)
     pd.DataFrame(res_rows).to_csv(OUT / f"results{suffix}.csv", index=False)
     pd.DataFrame(met_rows).drop_duplicates().to_csv(OUT / f"model_metrics{suffix}.csv", index=False)
+    if coef_rows:
+        pd.DataFrame(coef_rows).to_csv(OUT / f"coefficients{suffix}.csv", index=False)
     with pd.option_context("display.width", 250, "display.float_format", "{:.4f}".format):
         print(pd.DataFrame(sel_rows).to_string(index=False))
         print(pd.DataFrame(res_rows).drop(columns=["start", "end"]).to_string(index=False))
