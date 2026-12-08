@@ -47,3 +47,7 @@ python -m venv .venv
 | `stages/s01_features.py` | 依規格書的時間軸計算特徵與目標 |
 | `stages/s02_screen.py` | IC、區塊 bootstrap、前後半段、placebo、Bonferroni |
 | `reports/` | 篩選結果 |
+
+```bash
+.venv/bin/python stages/s05_dashboard.py   # 進出場 dashboard → reports/dashboard/index.html
+```

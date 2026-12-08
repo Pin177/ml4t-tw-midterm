@@ -178,3 +178,10 @@
 - 三視窗一次跑完，結果 `reports/windows/round5_summary.md`、`round5a_ridge/`、`round5b_lgbm/`。
 - 試驗數：本輪 432，累計 6048。
 
+### 步驟 4：進出場 dashboard（研究者要求）
+
+- `stages/s05_dashboard.py` + `stages/dashboard_template.html` → `reports/dashboard/index.html`（瀏覽器直接打開；Plotly 從網路載入）。
+- 版本：第 1、5a、5b 輪；時期：測試期；兩個最佳化目標的參數高原組合。
+- `backtest` 新增 `log` 參數記錄每個動作，不影響計算；重跑的 18 個測試期報酬都和各輪 `results.csv` 完全一致（程式內檢查）。
+- 第 1 輪的結果沒有 `u` 欄，以 u = 100（一律開盤賣）重建，與第 1 輪規則相同。
+

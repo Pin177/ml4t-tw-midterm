@@ -338,9 +338,11 @@ class Market:
         self.df["sell_close_adj"] = (raw["close"] - SLIP_TICKS * tc) * adj["close"] / raw["close"]
 
 
-def backtest(mkt, s, B, Q, c1=None, U=np.inf):
+def backtest(mkt, s, B, Q, c1=None, U=np.inf, log=None):
     """s：時期內每日訊號（index = 決策日）。回傳每日報酬與統計。
-    c1、U：第 3 輪出場時機。要賣出（s < Q）時，若今天預期報酬 c1 > U，抱到收盤再賣；否則開盤賣。"""
+    c1、U：第 3 輪出場時機。要賣出（s < Q）時，若今天預期報酬 c1 > U，抱到收盤再賣；否則開盤賣。
+    log：給 list 時記錄每個動作 (日序, 動作)，供 dashboard 使用，不影響計算。"""
+    ev = log.append if log is not None else (lambda e: None)
     m = mkt.df.loc[s.index]
     sv = s.to_numpy()
     c1v = c1.reindex(s.index).to_numpy() if c1 is not None else np.full(len(sv), -np.inf)
@@ -356,7 +358,9 @@ def backtest(mkt, s, B, Q, c1=None, U=np.inf):
         if not long and sv[i] > B:
             if lu[i]:
                 blocked += 1
+                ev((i, "buy_blocked"))
             else:
+                ev((i, "buy"))
                 long, buys = True, buys + 1
                 rets[i] = (1 - COMMISSION) * c[i] / o_b[i] - 1
                 prev_c = c[i]
@@ -365,7 +369,9 @@ def backtest(mkt, s, B, Q, c1=None, U=np.inf):
         elif long and sv[i] < Q and c1v[i] > U:
             if ldc[i]:  # 收盤跌停賣不掉，照常計算今天損益，隔天再判斷
                 blocked += 1
+                ev((i, "sell_blocked"))
             else:
+                ev((i, "sell_close"))
                 long, close_sells = False, close_sells + 1
                 rets[i] = sc[i] / prev_c * (1 - COMMISSION - SELL_TAX) - 1
                 days_long += 1  # 收盤才賣，當天整天都持有
@@ -373,7 +379,9 @@ def backtest(mkt, s, B, Q, c1=None, U=np.inf):
         elif long and sv[i] < Q:
             if ld[i]:
                 blocked += 1
+                ev((i, "sell_blocked"))
             else:
+                ev((i, "sell"))
                 long = False
                 rets[i] = o_s[i] / prev_c * (1 - COMMISSION - SELL_TAX) - 1
                 continue
