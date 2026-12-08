@@ -172,3 +172,9 @@
 - `s04_windows.py` 新增 `TwoModel`、`lgbm_select`，`--variant r5_ridge`、`--variant r5_lgbm`。
 - 改完確認第 1、2 輪測試期結果完全重現。
 
+### 步驟 3：第 5 輪執行
+
+- 測試期檢查：兩版都正常執行；ridge 的正則化強度幾乎都選到 1000（網格上限），LightGBM 都選到 50 棵樹（網格下限）。依規則不修改網格。
+- 三視窗一次跑完，結果 `reports/windows/round5_summary.md`、`round5a_ridge/`、`round5b_lgbm/`。
+- 試驗數：本輪 432，累計 6048。
+
