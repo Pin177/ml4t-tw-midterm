@@ -36,7 +36,20 @@ VARIANTS = {
     "r3_c_only": dict(round="3b", out=W / "round3b_exit_c_only", c_only=True, xs=(1,), us=(50, 70, 90, 100)),
     # 第 4 輪：完整 22 個 feature（k = 0 代表兩種 AMA 天數都放入），C 用 Elastic Net
     "r4_enet": dict(round="4", out=W / "round4_enet", c_only=True, xs=(1, 2), us=(100,), ks=(0,), model="enet"),
+    # 第 5 輪：1 日模型與 y 日模型各用自己的 feature（規格書第 10 節），目標 1%/99% 截尾
+    "r5_ridge": dict(round="5a", out=W / "round5a_ridge", c_only=True, xs=(1,), us=(100,), ks=(1,), model="r5_ridge"),
+    "r5_lgbm": dict(round="5b", out=W / "round5b_lgbm", c_only=True, xs=(1,), us=(100,), ks=(1,), model="r5_lgbm"),
 }
+
+# 第 5 輪的 feature（規格書第 10 節）
+R5_X_COLS = ["tx_basis", "taiex_h_ama_slope_1", "usdtwd_ama_acc_1", "etf0050_ama_slope_1", "taiex_h_ama_acc_1"]
+R5_Y_COLS = ["tx_basis", "usdtwd_ama_slope_1", "usdtwd_chg_20", "etf0050_ama_slope_1"]
+WINSOR = (1, 99)
+# LightGBM 固定的保守參數；樹的數量在訓練期內層折選
+LGBM_FIXED = dict(max_depth=3, num_leaves=7, learning_rate=0.05, min_child_samples=50,
+                  subsample=0.8, subsample_freq=1, colsample_bytree=0.8, reg_lambda=1.0,
+                  random_state=20261208, verbose=-1, n_jobs=1)
+LGBM_TREES = [50, 100, 200, 400]
 VARIANT = "c_only"  # 目前的基準版本：第 2 輪（2026-12-03 研究者決定改回）
 PARAMS = ["x", "y", "k", "b", "q", "u"]
 
@@ -213,6 +226,80 @@ class StackModel:
         out["s"] = np.nan if self.no_signal else out[f"c_{self.y}"] - out[f"c_{self.x}"]
         out["s_base"] = out[f"base_{self.y}"] - out[f"base_{self.x}"]
         return out
+
+
+class TwoModel:
+    """第 5 輪：1 日模型、y 日模型各自的 feature；預測報酬，s = Ĉ_y − Ĉ_1。
+
+    目標以訓練期報酬的 1%／99% 分位截尾後再配適（只用於訓練，回測用真實報酬）。
+    """
+
+    no_signal = False
+
+    def __init__(self, panel, train_days, x, y, k, kind):
+        self.x, self.y, self.k, self.kind = x, y, k, kind
+        self.hcols = {x: R5_X_COLS, y: R5_Y_COLS}
+        self.cols = sorted(set(R5_X_COLS) | set(R5_Y_COLS))
+        d = panel.loc[train_days]
+        d = d.iloc[: len(d) - (y - 1)] if y > 1 else d
+        d = d.dropna(subset=self.cols + [f"ret_{x}", f"ret_{y}"])
+        self.train_index = d.index
+        folds = list(inner_folds(len(d), y))
+        self.lams, self.final, self.c_oof, self.clip = {}, {}, {}, {}
+        for h in (x, y):
+            X = d[self.hcols[h]].to_numpy()
+            raw = d[f"ret_{h}"].to_numpy()
+            lo, hi = np.percentile(raw, WINSOR)
+            self.clip[h] = (lo, hi)
+            r = np.clip(raw, lo, hi)
+            if kind == "r5_ridge":
+                lam, self.c_oof[h] = cv_select(ridge, X, r, folds, False)
+                self.final[f"c_{h}"] = ridge(lam).fit(X, r)
+            else:
+                lam, self.c_oof[h] = lgbm_select(X, r, folds)
+                self.final[f"c_{h}"] = lgbm(lam).fit(X, r)
+            self.lams[f"C{h}"] = lam
+        self.s_oof = self.c_oof[y] - self.c_oof[x]
+
+    def coefficients(self):
+        """ridge：標準化後的係數；LightGBM：feature 重要性（分裂增益占比）。"""
+        out = {}
+        for h in (self.x, self.y):
+            m = self.final[f"c_{h}"]
+            if self.kind == "r5_ridge":
+                v = m[-1].coef_
+            else:
+                g = m.booster_.feature_importance(importance_type="gain")
+                v = g / g.sum() if g.sum() > 0 else g
+            out[h] = pd.Series(v, index=self.hcols[h])
+        return out
+
+    def predict(self, panel, days):
+        d = panel.loc[days].dropna(subset=self.cols)
+        out = pd.DataFrame(index=d.index)
+        for h in (self.x, self.y):
+            out[f"c_{h}"] = self.final[f"c_{h}"].predict(d[self.hcols[h]].to_numpy())
+            out[f"base_{h}"] = out[f"pa_{h}"] = out[f"vb_{h}"] = np.nan
+        out["s"] = out[f"c_{self.y}"] - out[f"c_{self.x}"]
+        out["s_base"] = np.nan
+        return out
+
+
+def lgbm(n_trees):
+    import lightgbm
+    return lightgbm.LGBMRegressor(n_estimators=n_trees, **LGBM_FIXED)
+
+
+def lgbm_select(X, y, folds):
+    best = None
+    for n in LGBM_TREES:
+        oof = np.full(len(y), np.nan)
+        for tr, te in folds:
+            oof[te] = lgbm(n).fit(X[tr], y[tr]).predict(X[te])
+        loss = np.mean((oof - y) ** 2)
+        if best is None or loss < best[0]:
+            best = (loss, n, oof)
+    return best[1], best[2]
 
 
 # ============================================================ 回測
@@ -422,9 +509,12 @@ def run(until):
         bh_test = stats(buy_and_hold(mkt, per["test"]))
         rows = []
         for x, y, k in itertools.product(v["xs"], YS, v.get("ks", (1, 5))):
-            mdl = StackModel(panel, per["train"], x, y, k)
+            if str(v.get("model", "")).startswith("r5_"):
+                mdl = TwoModel(panel, per["train"], x, y, k, v["model"])
+            else:
+                mdl = StackModel(panel, per["train"], x, y, k)
             models[(x, y, k)] = mdl
-            if v.get("model") == "enet":
+            if v.get("model") in ("enet", "r5_ridge", "r5_lgbm"):
                 for h, cs in mdl.coefficients().items():
                     for f, cval in cs.items():
                         coef_rows.append({"window": w, "x": x, "y": y, "horizon": h, "feature": f, "coef": cval,

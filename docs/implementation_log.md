@@ -165,3 +165,10 @@
 - `usdtwd_er` 實際 IC −0.0199，未達門檻。
 - 實作前的待決事項列在規格書 9.5。
 
+### 步驟 2：第 5 輪設定與實作（研究者決定）
+
+- 規格書第 10 節、methodology 9.7。
+- 安裝 LightGBM（需以 Homebrew 安裝 `libomp`），加入 `requirements.txt`。
+- `s04_windows.py` 新增 `TwoModel`、`lgbm_select`，`--variant r5_ridge`、`--variant r5_lgbm`。
+- 改完確認第 1、2 輪測試期結果完全重現。
+
