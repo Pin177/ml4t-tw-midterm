@@ -247,3 +247,9 @@
 - 三個視窗一次跑到段內 holdout。手算 1 筆（視窗 3 holdout，2021-10-27 開盤 137.05 進；10-29 收盤 ΔAMA −0.0055 < avg5/k 0.0037；11-01 開盤 136.20 − 2 tick = 136.10 賣，報酬 −1.08%）與程式一致。
 - `stages/s13_ama_trades_chart.py` 加 `--nostop` → `reports/basis_ama_nostop/trades_chart.html`。
 - 結果：`reports/basis_ama_nostop/summary.md`。試驗數 486。
+
+## 2026-12-09 B5：價差收回布林 + 價格在通道內進場；中軌或 ATR 停損出場
+
+- 使用者要求不再用 AMA。使用者決定：進場 = 價差收回下軌 + 0050 收盤在自己下軌之上；出場 = 0050 價格回到中軌 或 前日高點 − 1.5 ATR（兩種停損版本都跑）；只最佳化 K（N = 20）。
+- 新增 `stages/s14_basis_bb.py`。先跑 `--until test`，手算 1 筆（視窗 3，K = 2：價差 06-21 −2.02% < 下軌 −1.71%、06-24 −1.45% ≥ −1.85%；0050 06-24 在下軌之上 → 06-25 開盤 81.15 + 2 tick = 81.25 買；06-25 收盤在中軌之上 → 06-26 開盤 80.60 − 2 tick = 80.50 賣）與程式一致，再跑 `--until holdout`。
+- 結果：`reports/basis_bb/summary.md`。試驗數 36。
