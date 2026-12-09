@@ -194,3 +194,10 @@
 - 改完確認第 1、2、5a 輪測試期結果完全重現。
 - 發現 2026-12-08 的一次 commit 誤刪了第 1 輪測試期檢查檔（`reports/windows/*_testonly.csv`），已從 git 歷史還原原檔。
 
+### 步驟 2：第 6 輪執行
+
+- 測試期檢查正常；手算一筆停損（2018-10-25，開盤即低於停損價、開盤賣），ATR、成交價、當日報酬都與程式一致。
+- 三視窗一次跑完：`reports/windows/round6_summary.md`、`round6a_ridge_stop/`、`round6b_lgbm_stop/`。
+- 另以第 5 輪選出的參數拆解停損效果（不重新挑參數）：`round6_stop_attribution.csv`。
+- 試驗數：本輪 432，累計 6480。
+
