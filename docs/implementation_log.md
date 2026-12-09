@@ -209,3 +209,9 @@
 - 三視窗一次跑完：`reports/windows/basis_only/summary.md`。持有時間集中在 6–8 月除息季（視窗 2 達 91%），未做除息調整。
 - 試驗數：本輪 72，累計 6552。
 
+### 步驟 4：策略全部重來（研究者決定）
+
+- 在 `etf0050-basis` 刪除舊策略：`stages/s04_windows.py`、`s05_dashboard.py`、`dashboard_template.html`、`reports/windows/`、`reports/dashboard/`、`reports/stage_report.md`（保留在 git 歷史與 `etf0050-features`）。
+- `docs/methodology.md` 改寫為新策略：扣除季節性的價差指標、單一參數 p、1.5 × 5 日 ATR 移動停損、三視窗驗證；後續信心模型（meta-labeling）列為第 9 節。
+- 新程式 `stages/s10_basis.py`。測試期檢查：手算一筆移動停損（2018-10-25 進場、11-12 盤中觸發），停損價路徑與成交價和程式一致；季節平均只用訓練期。
+
