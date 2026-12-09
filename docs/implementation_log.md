@@ -234,3 +234,9 @@
 - 我自訂的部分：參數網格（見 methodology 11）、高原用四軸相鄰格點、出場當天不再進場、AMA 出場在 t 收盤判斷 t+1 開盤賣。
 - 新增 `stages/s12_basis_ama.py`，先跑 `--until test`，手算 1 筆（視窗 3 daily，2019-02-21 進 76.50、03-04 盤中停損 76.80 − 2 tick = 76.70，報酬 −0.12%）與程式一致，再跑 `--until holdout`。
 - 結果：`reports/basis_ama/summary.md`。試驗數 972。
+
+## 2026-12-09 B3 進出場圖
+
+- 新增 `stages/s13_ama_trades_chart.py` → `reports/basis_ama/trades_chart.html`。
+- 上圖 0050 還原價 K 線 + AMA + 持有中的停損價 + 進出場標記（出場依賺賠上色）；下圖價差（觀察日）+ 20 日 1.5σ 布林通道 + 跌破點；背景分訓練／測試／段內 holdout。
+- 可切換視窗、停損版本、顯示時期；下方列出該範圍每筆交易。參數為 Sharpe 目標選出的那組。純視覺化，不改策略。
