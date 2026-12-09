@@ -13,8 +13,8 @@
      開盤 ≤ 停損價 → 開盤賣；盤中最低 ≤ 停損價 → 以停損價賣。
 - 出場當天不再進場。成本、滑價、漲跌停與 s10 相同。
 
-用法：python stages/s12_basis_ama.py --until holdout
-輸出：reports/basis_ama/
+用法：python stages/s12_basis_ama.py --until holdout [--stops none]
+輸出：reports/basis_ama/（--stops none → reports/basis_ama_nostop/，B4：拔掉 ATR 停損）
 """
 import argparse
 import itertools
@@ -118,7 +118,7 @@ def backtest(mkt, days, breach, d, avg5, k, stop_mode):
                 blocked += 1
             else:
                 fill, how = os_[i], "ama_open"
-        if fill is None:
+        if fill is None and stop_mode != "none":  # none：不用 ATR 停損，只用 AMA 出場
             lvl = hi_prev[i] - ATR_K * atr[i]
             stop = lvl if (stop_mode == "daily" or np.isnan(stop)) else max(stop, lvl)
             if ao[i] <= stop:
@@ -174,7 +174,7 @@ def plateau(scores):
     return out
 
 
-def run(until):
+def run(until, stops, out):
     panel = pd.read_parquet(PANEL)
     assert panel.index.max() <= pd.Timestamp("2021-12-31")
     mkt = Market()
@@ -191,7 +191,7 @@ def run(until):
         per = window_periods(panel.index, start)
         per = {k: v.intersection(mkt.df.index) for k, v in per.items()}
         bh = stats(buy_and_hold(mkt, per["test"]))
-        for sm in STOPS:
+        for sm in stops:
             sc = {"test_sharpe": {}, "test_excess": {}}
             rows = {}
             for g in GRID:
@@ -201,7 +201,7 @@ def run(until):
                 ok = info["buys"] >= MIN_BUYS
                 key = (g["a"], g["b"], g["c"], g["k"])
                 row = {"window": w, "stop": sm, **g, **{f"test_{k2}": v2 for k2, v2 in st.items()}, **info,
-                       "test_excess": st["total"] - bh["total"], "eligible": ok, "round": "B3", "commit": commit}
+                       "test_excess": st["total"] - bh["total"], "eligible": ok, "round": "B4" if sm == "none" else "B3", "commit": commit}
                 rows[key] = row
                 sc["test_sharpe"][key] = st["sharpe"] if ok else (0.0 if info["buys"] == 0 else None)
                 sc["test_excess"][key] = row["test_excess"] if ok else (-bh["total"] if info["buys"] == 0 else None)
@@ -232,15 +232,18 @@ def run(until):
                                               for k2, v2 in t.items()}})
             trial_rows += list(rows.values())
         print(f"視窗 {w} 完成", flush=True)
-    OUT.mkdir(parents=True, exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
     sfx = "" if until == "holdout" else "_testonly"
     for name, rows in [("trial_log", trial_rows), ("selected", sel_rows), ("results", res_rows),
                        ("trades", trade_rows)]:
-        pd.DataFrame(rows).to_csv(OUT / f"{name}{sfx}.csv", index=False)
-    print(f"→ {OUT}，試驗數 {len(trial_rows)}")
+        pd.DataFrame(rows).to_csv(out / f"{name}{sfx}.csv", index=False)
+    print(f"→ {out}，試驗數 {len(trial_rows)}")
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--until", choices=["test", "holdout"], required=True)
-    run(ap.parse_args().until)
+    ap.add_argument("--stops", default="ratchet,daily", help="ratchet,daily 或 none（只用 AMA 出場）")
+    a = ap.parse_args()
+    stops = a.stops.split(",")
+    run(a.until, stops, OUT if stops != ["none"] else ROOT / "reports" / "basis_ama_nostop")

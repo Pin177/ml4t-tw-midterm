@@ -1,4 +1,5 @@
 """B3 進出場圖：reports/basis_ama/trades_chart.html（Plotly）。
+加 --nostop → B4（只用 AMA 出場）：reports/basis_ama_nostop/trades_chart.html。
 
 上圖：0050 還原價 K 線、AMA、持有期間的停損價、進場 ▲ / 出場 ▼（顏色 = 該筆賺或賠）。
 下圖：台指期價差（觀察日）與 20 日布林通道，跌破下軌的日子標點。
@@ -17,8 +18,11 @@ from s10_basis import ATR_N, PANEL, WINDOWS, window_periods  # noqa: E402
 from s12_basis_ama import ATR_K, BB_K, BB_N, kama  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / "reports" / "basis_ama"
+NOSTOP = "--nostop" in sys.argv  # B4：只用 AMA 出場
+SRC = ROOT / "reports" / ("basis_ama_nostop" if NOSTOP else "basis_ama")
 OUT = SRC / "trades_chart.html"
+STOP_MODES = ["none"] if NOSTOP else ["ratchet", "daily"]
+STOP_NAMES = {"ratchet": "只往上移", "daily": "每天重算", "none": "無（只用 AMA 出場）"}
 
 
 def r4(x):
@@ -55,12 +59,12 @@ for w, start in WINDOWS:
         "periods": {k: [per[k][0].strftime("%Y-%m-%d"), per[k][-1].strftime("%Y-%m-%d")] for k in per},
         "cfg": {},
     }
-    for sm in ("ratchet", "daily"):
+    for sm in STOP_MODES:
         s = sel[(sel["window"] == w) & (sel["stop"] == sm)].iloc[0]
         ama = pd.Series(kama(adj["close"], int(s.a), int(s.b), int(s.c)), index=adj.index)
         t = trades[(trades["window"] == w) & (trades["stop"] == sm)].sort_values("entry")
         stop = pd.Series(np.nan, index=days)
-        for _, x in t.iterrows():  # 持有中（進場隔天 ~ 出場日）的停損價
+        for _, x in (t.iterrows() if sm != "none" else []):  # 持有中（進場隔天 ~ 出場日）的停損價
             hold = days[(days > x.entry) & (days <= x.exit)]
             lv = stop_lvl.reindex(hold)
             stop.loc[hold] = lv.cummax() if sm == "ratchet" else lv
@@ -84,10 +88,10 @@ select{font-size:14px;padding:3px 6px} #info{color:#57606a;font-size:13px}
 td,th{border-bottom:1px solid #eaeef2;padding:3px 8px;text-align:right} th{background:#f6f8fa}
 .w{color:#1a7f37}.l{color:#cf222e}
 </style></head><body>
-<h1>B3 進出場圖：價差布林觸發 + 0050 AMA 動能（參數為 Sharpe 目標選出）</h1>
+<h1>__TITLE__</h1>
 <div class="bar">
  <label>視窗 <select id="w"><option value="1">1（2006–2013）</option><option value="2">2（2010–2017）</option><option value="3" selected>3（2014–2021）</option></select></label>
- <label>停損 <select id="s"><option value="ratchet">只往上移</option><option value="daily">每天重算</option></select></label>
+ <label>停損 <select id="s">__STOPOPTS__</select></label>
  <label>顯示 <select id="p"><option value="all">全部時期</option><option value="train">訓練</option><option value="test">測試</option><option value="holdout" selected>段內 holdout</option></select></label>
  <span id="info"></span>
 </div>
@@ -108,7 +112,7 @@ function draw(){
     {type:'candlestick', x:W.d, open:W.o, high:W.h, low:W.l, close:W.c, name:'0050（還原價）',
      increasing:{line:{color:'#cf222e',width:1}}, decreasing:{line:{color:'#1a7f37',width:1}}, xaxis:'x', yaxis:'y', hoverinfo:'skip'},
     {x:W.d, y:C.ama, name:'AMA', mode:'lines', line:{color:'#0969da',width:1.5}, hovertemplate:'AMA %{y:.2f}<extra></extra>'},
-    {x:W.d, y:C.stop, name:'停損價（持有中）', mode:'lines', line:{color:'#bc4c00',width:1.5,dash:'dot'}, connectgaps:false, hovertemplate:'停損 %{y:.2f}<extra></extra>'},
+    {x:W.d, y:C.stop, name:'停損價（持有中）', mode:'lines', line:{color:'#bc4c00',width:1.5,dash:'dot'}, connectgaps:false, showlegend:C.stop.some(v=>v!==null), hovertemplate:'停損 %{y:.2f}<extra></extra>'},
     {...ex(T,'e','ba'), name:'進場', mode:'markers', marker:{symbol:'triangle-up',size:13,color:'#1f2328',line:{color:'#fff',width:1.5}}, text:T.map(tip), hovertemplate:'%{text}<extra>進場</extra>'},
     {...ex(win,'x','sa'), name:'出場（賺）', mode:'markers', marker:{symbol:'triangle-down',size:13,color:'#1a7f37',line:{color:'#fff',width:1.5}}, text:win.map(tip), hovertemplate:'%{text}<extra>出場</extra>'},
     {...ex(los,'x','sa'), name:'出場（賠）', mode:'markers', marker:{symbol:'triangle-down',size:13,color:'#cf222e',line:{color:'#fff',width:1.5}}, text:los.map(tip), hovertemplate:'%{text}<extra>出場</extra>'},
@@ -149,5 +153,9 @@ function fitY(){
 ['w','s','p'].forEach(id=>document.getElementById(id).onchange=draw); draw();
 </script></body></html>"""
 
-OUT.write_text(TEMPLATE.replace("__DATA__", json.dumps(data)), encoding="utf-8")
+title = ("B4 進出場圖：價差布林觸發 + 0050 AMA 動能，只用 AMA 出場" if NOSTOP
+         else "B3 進出場圖：價差布林觸發 + 0050 AMA 動能") + "（參數為 Sharpe 目標選出）"
+opts = "".join(f'<option value="{m}">{STOP_NAMES[m]}</option>' for m in STOP_MODES)
+html = TEMPLATE.replace("__DATA__", json.dumps(data)).replace("__TITLE__", title).replace("__STOPOPTS__", opts)
+OUT.write_text(html, encoding="utf-8")
 print(OUT, f"{OUT.stat().st_size/1e6:.1f} MB")

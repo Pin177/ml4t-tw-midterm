@@ -240,3 +240,10 @@
 - 新增 `stages/s13_ama_trades_chart.py` → `reports/basis_ama/trades_chart.html`。
 - 上圖 0050 還原價 K 線 + AMA + 持有中的停損價 + 進出場標記（出場依賺賠上色）；下圖價差（觀察日）+ 20 日 1.5σ 布林通道 + 跌破點；背景分訓練／測試／段內 holdout。
 - 可切換視窗、停損版本、顯示時期；下方列出該範圍每筆交易。參數為 Sharpe 目標選出的那組。純視覺化，不改策略。
+
+## 2026-12-09 B4：拔掉 ATR 停損，只用 AMA 出場
+
+- 使用者要求。`stages/s12_basis_ama.py` 加 `--stops none`（輸出到 `reports/basis_ama_nostop/`，round 標 B4）；預設仍跑 B3，重跑後 B3 trial_log 除 commit 欄外完全相同。
+- 三個視窗一次跑到段內 holdout。手算 1 筆（視窗 3 holdout，2021-10-27 開盤 137.05 進；10-29 收盤 ΔAMA −0.0055 < avg5/k 0.0037；11-01 開盤 136.20 − 2 tick = 136.10 賣，報酬 −1.08%）與程式一致。
+- `stages/s13_ama_trades_chart.py` 加 `--nostop` → `reports/basis_ama_nostop/trades_chart.html`。
+- 結果：`reports/basis_ama_nostop/summary.md`。試驗數 486。

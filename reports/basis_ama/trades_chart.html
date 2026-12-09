@@ -33,7 +33,7 @@ function draw(){
     {type:'candlestick', x:W.d, open:W.o, high:W.h, low:W.l, close:W.c, name:'0050（還原價）',
      increasing:{line:{color:'#cf222e',width:1}}, decreasing:{line:{color:'#1a7f37',width:1}}, xaxis:'x', yaxis:'y', hoverinfo:'skip'},
     {x:W.d, y:C.ama, name:'AMA', mode:'lines', line:{color:'#0969da',width:1.5}, hovertemplate:'AMA %{y:.2f}<extra></extra>'},
-    {x:W.d, y:C.stop, name:'停損價（持有中）', mode:'lines', line:{color:'#bc4c00',width:1.5,dash:'dot'}, connectgaps:false, hovertemplate:'停損 %{y:.2f}<extra></extra>'},
+    {x:W.d, y:C.stop, name:'停損價（持有中）', mode:'lines', line:{color:'#bc4c00',width:1.5,dash:'dot'}, connectgaps:false, showlegend:C.stop.some(v=>v!==null), hovertemplate:'停損 %{y:.2f}<extra></extra>'},
     {...ex(T,'e','ba'), name:'進場', mode:'markers', marker:{symbol:'triangle-up',size:13,color:'#1f2328',line:{color:'#fff',width:1.5}}, text:T.map(tip), hovertemplate:'%{text}<extra>進場</extra>'},
     {...ex(win,'x','sa'), name:'出場（賺）', mode:'markers', marker:{symbol:'triangle-down',size:13,color:'#1a7f37',line:{color:'#fff',width:1.5}}, text:win.map(tip), hovertemplate:'%{text}<extra>出場</extra>'},
     {...ex(los,'x','sa'), name:'出場（賠）', mode:'markers', marker:{symbol:'triangle-down',size:13,color:'#cf222e',line:{color:'#fff',width:1.5}}, text:los.map(tip), hovertemplate:'%{text}<extra>出場</extra>'},
