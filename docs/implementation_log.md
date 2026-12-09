@@ -201,3 +201,8 @@
 - 另以第 5 輪選出的參數拆解停損效果（不重新挑參數）：`round6_stop_attribution.csv`。
 - 試驗數：本輪 432，累計 6480。
 
+### 步驟 3：開 branch `etf0050-basis`，只用台指期價差（研究者決定）
+
+- 規則見 methodology 9.9；`--variant basis`，結果 `reports/windows/basis_only/`。
+- `s04_windows.py` 新增 `BasisSignal`；改完確認第 2、5a 輪測試期結果完全重現。
+

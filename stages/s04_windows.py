@@ -44,6 +44,8 @@ VARIANTS = {
                      model="r5_ridge", stop=1.5),
     "r6_lgbm": dict(round="6b", out=W / "round6b_lgbm_stop", c_only=True, xs=(1,), us=(100,), ks=(1,),
                     model="r5_lgbm", stop=1.5),
+    # 單一指標：只用台指期價差（branch etf0050-basis，methodology 9.9）
+    "basis": dict(round="B1", out=W / "basis_only", c_only=True, xs=(1,), ys=(5,), us=(100,), ks=(1,), model="basis"),
 }
 ATR_N = 5
 
@@ -291,6 +293,35 @@ class TwoModel:
         return out
 
 
+class BasisSignal:
+    """不訓練模型：訊號 s = −台指期價差（逆價差越深，s 越高）。
+
+    門檻基準：訓練期每天 s 的分位數（沒有配適，不需要樣本外預測）。
+    y 只用於報表中的 IC（s 對 5 日報酬），不影響交易。
+    """
+
+    no_signal = False
+
+    def __init__(self, panel, train_days, x, y, k):
+        self.x, self.y, self.k = x, y, k
+        self.cols = ["tx_basis"]
+        d = panel.loc[train_days].dropna(subset=self.cols)
+        self.train_index = d.index
+        self.s_oof = -d["tx_basis"].to_numpy()
+        self.c_oof = {x: np.full(len(d), np.nan)}
+        self.lams = {}
+
+    def predict(self, panel, days):
+        d = panel.loc[days].dropna(subset=self.cols)
+        out = pd.DataFrame(index=d.index)
+        for h in (self.x, self.y):
+            out[f"c_{h}"] = -d["tx_basis"] if h == self.y else np.nan
+            out[f"base_{h}"] = out[f"pa_{h}"] = out[f"vb_{h}"] = np.nan
+        out["s"] = -d["tx_basis"]
+        out["s_base"] = np.nan
+        return out
+
+
 def lgbm(n_trees):
     import lightgbm
     return lightgbm.LGBMRegressor(n_estimators=n_trees, **LGBM_FIXED)
@@ -462,7 +493,7 @@ def neighbours(combo, grid):
 
 def plateau(trials, objective):
     v = VARIANTS[VARIANT]
-    grid = [list(v["xs"]), list(YS), list(v.get("ks", (1, 5))), list(BS), list(QS), list(v["us"])]
+    grid = [list(v["xs"]), list(v.get("ys", YS)), list(v.get("ks", (1, 5))), list(BS), list(QS), list(v["us"])]
     key = trials.set_index(PARAMS)
     rows = []
     for combo, r in key.iterrows():
@@ -547,8 +578,10 @@ def run(until):
         models, test_pred = {}, {}
         bh_test = stats(buy_and_hold(mkt, per["test"]))
         rows = []
-        for x, y, k in itertools.product(v["xs"], YS, v.get("ks", (1, 5))):
-            if str(v.get("model", "")).startswith("r5_"):
+        for x, y, k in itertools.product(v["xs"], v.get("ys", YS), v.get("ks", (1, 5))):
+            if v.get("model") == "basis":
+                mdl = BasisSignal(panel, per["train"], x, y, k)
+            elif str(v.get("model", "")).startswith("r5_"):
                 mdl = TwoModel(panel, per["train"], x, y, k, v["model"])
             else:
                 mdl = StackModel(panel, per["train"], x, y, k)
