@@ -39,7 +39,13 @@ VARIANTS = {
     # 第 5 輪：1 日模型與 y 日模型各用自己的 feature（規格書第 10 節），目標 1%/99% 截尾
     "r5_ridge": dict(round="5a", out=W / "round5a_ridge", c_only=True, xs=(1,), us=(100,), ks=(1,), model="r5_ridge"),
     "r5_lgbm": dict(round="5b", out=W / "round5b_lgbm", c_only=True, xs=(1,), us=(100,), ks=(1,), model="r5_lgbm"),
+    # 第 6 輪：第 5 輪＋1.5 × 5 日 ATR 停損（methodology 9.8）
+    "r6_ridge": dict(round="6a", out=W / "round6a_ridge_stop", c_only=True, xs=(1,), us=(100,), ks=(1,),
+                     model="r5_ridge", stop=1.5),
+    "r6_lgbm": dict(round="6b", out=W / "round6b_lgbm_stop", c_only=True, xs=(1,), us=(100,), ks=(1,),
+                    model="r5_lgbm", stop=1.5),
 }
+ATR_N = 5
 
 # 第 5 輪的 feature（規格書第 10 節）
 R5_X_COLS = ["tx_basis", "taiex_h_ama_slope_1", "usdtwd_ama_acc_1", "etf0050_ama_slope_1", "taiex_h_ama_acc_1"]
@@ -336,12 +342,21 @@ class Market:
         self.df["sell_adj"] = (raw["open"] - SLIP_TICKS * t) * self.df["factor"]
         tc = tick(raw["close"].to_numpy())
         self.df["sell_close_adj"] = (raw["close"] - SLIP_TICKS * tc) * adj["close"] / raw["close"]
+        # 第 6 輪停損用：還原後的高低價、跌停價，與前一天為止的 5 日 ATR（還原價計算，除息不產生假波動）
+        pc = adj["close"].shift(1)
+        trange = pd.concat([adj["high"] - adj["low"], (adj["high"] - pc).abs(), (adj["low"] - pc).abs()], axis=1).max(axis=1)
+        self.df["atr_prev"] = trange.rolling(ATR_N).mean().shift(1)
+        self.df["adj_low"] = adj["low"]
+        self.df["dn_adj"] = dn * self.df["factor"]
 
 
-def backtest(mkt, s, B, Q, c1=None, U=np.inf, log=None):
+def backtest(mkt, s, B, Q, c1=None, U=np.inf, log=None, stop_k=None):
     """s：時期內每日訊號（index = 決策日）。回傳每日報酬與統計。
     c1、U：第 3 輪出場時機。要賣出（s < Q）時，若今天預期報酬 c1 > U，抱到收盤再賣；否則開盤賣。
-    log：給 list 時記錄每個動作 (日序, 動作)，供 dashboard 使用，不影響計算。"""
+    log：給 list 時記錄每個動作 (日序, 動作)，供 dashboard 使用，不影響計算。
+    stop_k：第 6 輪停損。停損價 = 買進成交價（還原）− stop_k × 前一天為止的 5 日 ATR，進場後固定不動。
+      進場隔天起，若當天沒有因訊號開盤賣出：開盤價 ≤ 停損價 → 開盤賣；否則盤中最低價 ≤ 停損價 → 以停損價減 2 檔成交。
+      成交價不高於跌停價時視為賣不掉（跌停），隔天再判斷。"""
     ev = log.append if log is not None else (lambda e: None)
     m = mkt.df.loc[s.index]
     sv = s.to_numpy()
@@ -352,7 +367,11 @@ def backtest(mkt, s, B, Q, c1=None, U=np.inf, log=None):
     lu, ld = m["lim_up"].to_numpy(), m["lim_dn"].to_numpy()
     n = len(sv)
     rets = np.zeros(n)
-    long, buys, blocked, days_long = False, 0, 0, 0
+    long, buys, blocked, days_long, stops = False, 0, 0, 0, 0
+    if stop_k is not None:
+        atr, ao, al = m["atr_prev"].to_numpy(), m["adj_open"].to_numpy(), m["adj_low"].to_numpy()
+        fac, dna = m["factor"].to_numpy(), m["dn_adj"].to_numpy()
+        stop_px = np.nan
     prev_c = np.nan
     for i in range(n):
         if not long and sv[i] > B:
@@ -362,6 +381,8 @@ def backtest(mkt, s, B, Q, c1=None, U=np.inf, log=None):
             else:
                 ev((i, "buy"))
                 long, buys = True, buys + 1
+                if stop_k is not None:
+                    stop_px = o_b[i] - stop_k * atr[i]
                 rets[i] = (1 - COMMISSION) * c[i] / o_b[i] - 1
                 prev_c = c[i]
                 days_long += 1
@@ -385,12 +406,22 @@ def backtest(mkt, s, B, Q, c1=None, U=np.inf, log=None):
                 long = False
                 rets[i] = o_s[i] / prev_c * (1 - COMMISSION - SELL_TAX) - 1
                 continue
+        if long and stop_k is not None and (ao[i] <= stop_px or al[i] <= stop_px):
+            fill = o_s[i] if ao[i] <= stop_px else (stop_px / fac[i] - SLIP_TICKS * tick(stop_px / fac[i])) * fac[i]
+            if fill <= dna[i] + 1e-9:
+                blocked += 1
+                ev((i, "stop_blocked"))
+            else:
+                ev((i, "stop", float(fill)))
+                long, stops = False, stops + 1
+                rets[i] = fill / prev_c * (1 - COMMISSION - SELL_TAX) - 1
+                continue
         if long:
             rets[i] = c[i] / prev_c - 1
             prev_c = c[i]
             days_long += 1
     return pd.Series(rets, index=s.index), {"buys": buys, "blocked": blocked, "exposure": days_long / n,
-                                            "close_sells": close_sells}
+                                            "close_sells": close_sells, **({"stops": stops} if stop_k is not None else {})}
 
 
 def buy_and_hold(mkt, days):
@@ -535,7 +566,7 @@ def run(until):
                 if q >= b:
                     continue
                 B, Q, U = thresholds(mdl, b, q, u)
-                r, info = backtest(mkt, pred["s"], B, Q, pred[f"c_{x}"], U)
+                r, info = backtest(mkt, pred["s"], B, Q, pred[f"c_{x}"], U, stop_k=v.get("stop"))
                 st = stats(r)
                 rows.append({"round": ROUND, "commit": commit, "window": w, "x": x, "y": y, "k": k, "b": b, "q": q,
                              "u": u, "B": B, "Q": Q, "U": U, **{f"lam_{kk}": lv for kk, lv in mdl.lams.items()},
@@ -563,7 +594,7 @@ def run(until):
                 periods = ["test"] + (["holdout"] if until == "holdout" else [])
                 for period in periods:
                     pred = test_pred[combo[:3]] if period == "test" else mdl.predict(panel, per["holdout"])
-                    r, info = backtest(mkt, pred["s"], B, Q, pred[f"c_{mdl.x}"], U)
+                    r, info = backtest(mkt, pred["s"], B, Q, pred[f"c_{mdl.x}"], U, stop_k=v.get("stop"))
                     bh = stats(buy_and_hold(mkt, per[period]))
                     st = stats(r)
                     res_rows.append({"window": w, "objective": objective, "kind": kind, "period": period,
