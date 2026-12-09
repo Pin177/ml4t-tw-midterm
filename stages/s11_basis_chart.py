@@ -15,7 +15,8 @@ N, K = 20, 1.5
 
 panel = pd.read_parquet(PANEL)
 assert panel.index.max() <= pd.Timestamp("2021-12-31")
-b = panel["tx_basis"].dropna() * 100  # 以 % 表示
+# panel 的 tx_basis 已 shift(1) 對齊決策日；畫圖改回實際觀察日（前一個交易日）
+b = panel["tx_basis"].shift(-1).dropna() * 100  # 以 % 表示
 mid = b.rolling(N).mean()
 sd = b.rolling(N).std()
 up, lo = mid + K * sd, mid - K * sd
