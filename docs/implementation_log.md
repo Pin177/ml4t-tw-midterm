@@ -206,3 +206,6 @@
 - 規則見 methodology 9.9；`--variant basis`，結果 `reports/windows/basis_only/`。
 - `s04_windows.py` 新增 `BasisSignal`；改完確認第 2、5a 輪測試期結果完全重現。
 
+- 三視窗一次跑完：`reports/windows/basis_only/summary.md`。持有時間集中在 6–8 月除息季（視窗 2 達 91%），未做除息調整。
+- 試驗數：本輪 72，累計 6552。
+
