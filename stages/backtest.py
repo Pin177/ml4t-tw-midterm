@@ -5,6 +5,7 @@
 - exit：t 開盤要賣出（持有時才有效）
 - stop_adj：買進時用來回推風險的停損價（還原價尺度）
 - long_ok（可省略）：t−1 收盤時仍允許持有多單；漲停買不到而順延時，用它確認訊號仍有效
+- segment（可省略）：多頭段編號；同一段只嘗試進場一次（買到、0 張或停損高於成交價都算嘗試過）
 
 資金管理（docs/methodology.md 5.3）：
 - 預計風險金額 = 權益 × risk_pct
@@ -91,6 +92,8 @@ def run(m, sig, capital=1_000_000, risk_pct=0.01):
     ev = {"buy_blocked_limit_up": 0, "sell_blocked_limit_down": 0,
           "skip_zero_lots": 0, "skip_stop_above_fill": 0}
     pending_buy = pending_sell = False
+    tried = set()
+    has_seg = "segment" in sig
     tr = None
 
     for t, r in m.iterrows():
@@ -103,7 +106,9 @@ def run(m, sig, capital=1_000_000, risk_pct=0.01):
         s = sig.loc[t]
         want_sell = lots > 0 and (bool(s["exit"]) or pending_sell)
         long_ok = bool(s["long_ok"]) if "long_ok" in sig else not bool(s["exit"])
-        want_buy = lots == 0 and (bool(s["enter"]) or pending_buy) and long_ok
+        seg = s["segment"] if has_seg else None
+        want_buy = (lots == 0 and (bool(s["enter"]) or pending_buy) and long_ok
+                    and not (has_seg and (pd.isna(seg) or seg in tried)))
         if lots == 0 and not long_ok:
             pending_buy = False
 
@@ -129,6 +134,8 @@ def run(m, sig, capital=1_000_000, risk_pct=0.01):
                 pending_buy = True  # 順延；隔天仍要訊號未翻空才會買
             else:
                 px = r["open"] + SLIP_TICKS * tick(r["open"])
+                if has_seg:
+                    tried.add(seg)
                 stop = s["stop_adj"] / r["factor"]  # 換回當天實際價格
                 stop_fill = stop - SLIP_TICKS * tick(stop)
                 per_share = px * (1 + FEE) - stop_fill * (1 - FEE - TAX)

@@ -70,6 +70,7 @@ def main():
     simple("px_2330", "TaiwanStockPrice", "2330")
     simple("px_taiex", "TaiwanStockPrice", "TAIEX")
     simple("div_0050", "TaiwanStockDividendResult", "0050")
+    simple("div_2330", "TaiwanStockDividendResult", "2330")
     simple("rev_2330", "TaiwanStockMonthRevenue", "2330", start="2002-01-01")
     simple("bs_2330", "TaiwanStockBalanceSheet", "2330", start="2011-01-01")
     simple("usdtwd", "TaiwanExchangeRate", "USD")
