@@ -13,3 +13,17 @@
 - `stages/backtest.py`：共用引擎（整張交易、固定風險張數、成本、漲跌停、除息現金）。
 - `stages/s10_supertrend_baseline.py`：Supertrend(10, 3)，輸出 `reports/baseline/`（summary、trades、daily、yearly）。
 - 手算檢查第一筆（2004-02-16）：開盤 49.46 + 2 檔 = 49.48；停損 47.29；每股風險約 2.395 元；1% 風險 10,000 元 → 4 張，與程式一致。
+
+### 步驟 3：修正 baseline 報表
+
+- 上一個 commit 的 `reports/baseline/` 是用 `--risk 0.02` 檢查時留下的輸出，不是文件寫的預設 1%。已用 1% 重新產生；數字和第一次 1% 的執行完全相同。
+
+### 步驟 4：Stage 2 濾網（methodology 第 6 節）
+
+- `stages/indicators.py`：ADX、AMA、RSI、台積電還原價。`stages/regime.py`：直接取自 `03_市場狀態regime實作規格.md` 第 9 節，未修改。
+- 新下載 `div_2330`（FinMind `TaiwanStockDividendResult`，2004–2021，26 筆），用於台積電還原。安裝 `hmmlearn`。
+- `stages/backtest.py` 加入 `segment`：同一段多頭只嘗試進場一次。改完重跑 baseline，結果與之前完全相同。
+- `stages/test_regime.py`：規則版與 HMM 版 `assert_causal` 都通過；全樣本中位數版本有被抓到。
+- `stages/s20_filters.py --until test`：只跑到最佳化，確認可執行後 commit（`465e901`），再 `--until val` 一次跑完驗證期。
+- HMM 走動估計約 5 分鐘，結果快取在 `data/processed/hmm_regime.parquet`。
+- 結果：`reports/stage2/summary.md`。試驗數 330 組。

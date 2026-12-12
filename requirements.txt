@@ -4,3 +4,5 @@ pyarrow
 scipy
 scikit-learn
 lightgbm
+hmmlearn
+threadpoolctl
