@@ -137,8 +137,8 @@ def fetch():
         j=request_json(f'https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_INDEX?date={d:%Y%m%d}&response=json')
         if j.get('stat')!='OK' or not j.get('data'):raise RuntimeError(f'{d}: {j.get("stat")}')
         dst.write_bytes(gzip.compress(json.dumps(j).encode()))
-        time.sleep(0.4)
-    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+        time.sleep(3.0)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
         for i,_ in enumerate(pool.map(one,days)):
             if i%50==0:print('intraday',i,'/',len(days),flush=True)
     print("All raw holdout data cached",flush=True)
@@ -199,7 +199,15 @@ def evaluate():
     if raw.index.duplicated().any():raise RuntimeError('Duplicate raw dates')
     if any((raw.index>='2025-06-11')&(raw.index<='2025-06-17')):raise RuntimeError('Unexpected trading during split suspension')
     if (panel.index.max()<pd.Timestamp('2026-11-30')):raise RuntimeError('Incomplete final data endpoint')
-    with (OUT/'EVALUATION_STARTED.json').open('x') as fp:json.dump(dict(started_at=pd.Timestamp.now(tz='UTC').isoformat(),setup=freeze),fp,default=str)
+    hourly_close=h[h.hour==13].set_index('date').close
+    index_close=f.prices('px_taiex',end=END).close
+    common=hourly_close.index.intersection(index_close.index)
+    if ((hourly_close.loc[common]-index_close.loc[common]).abs()>1).any():
+        raise RuntimeError('Hourly final bar disagrees with daily index close')
+    code_hashes={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for p in (ROOT/'stages').glob('*.py')}
+    with (OUT/'EVALUATION_STARTED.json').open('x') as fp:json.dump(dict(started_at=pd.Timestamp.now(tz='UTC').isoformat(),setup=freeze,code_sha256=code_hashes),fp,default=str)
+    raw_hashes={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for p in (ROOT/'data/raw').rglob('*') if p.is_file()}
+    save_json(OUT/'raw_data_sha256.json',raw_hashes)
     bundle=pickle.loads((OUT/'model.pkl').read_bytes());mdl=bundle['model']
     # Market uses the same raw/adjusted loader and execution rules as development.
     original=w.adjusted_0050;original_load=w.load

@@ -51,3 +51,65 @@ python -m venv .venv
 ```bash
 .venv/bin/python stages/s05_dashboard.py   # 進出場 dashboard → reports/dashboard/index.html
 ```
+
+## 期末報告版本（etf0050-final-report）
+
+主候選為第 5a 輪 Ridge。`setup.yaml` 是 YAML 1.2 相容的 JSON 設定，
+`reports/final/frozen.json` 與 `model.pkl` 保存讀取最後測試前已固定的規格及模型。
+本地分支由 `etf0050-features` 的 f777700 建立，凍結模型的 commit 為 bdb0584。
+
+### 資料與模型流程
+
+從 repo 根目錄使用 `requirements.txt` 的 Python 環境：
+
+```bash
+# 原有開發資料，均只下載至 2021-12-31
+python data/fetch_features.py
+python data/fetch_intraday.py fetch
+python data/fetch_intraday.py build
+python stages/s01_features.py
+# 將該次開發 panel 保留為獨立快照
+cp data/processed/panel.parquet data/processed/development_panel.parquet
+# 全新研究線才可執行 prepare；本版 frozen.json 已存在，程式會拒絕覆寫
+python stages/final_5a.py prepare
+# 凍結與保存版本之後，下載最後期間原始資料，可中斷接續
+python stages/final_5a.py fetch
+# 每個凍結版本只允許一次 evaluate，exclusive marker 防止不小心重跑
+python stages/final_5a.py evaluate
+```
+
+已完成的版本請保留 `EVALUATION_STARTED.json` 與 `COMPLETED.json`，不要刪除 marker
+來假裝重新封存。同一最後期間的成本掃描與統計區間，使用固定模型及固定參數，
+是同次執行中的診斷，沒有用來再次挑模型。
+
+最後期間資料建在此獨立 worktree 的 `data/raw`，不會修改其他 worktree 的 raw 檔。
+原始資料不進 Git。保留同次下載的原始快照與 SHA256 清單，因供應商可能修正資料。
+完整原始檔很大，不包含在成果壓縮檔。
+
+### 只重建圖表與報告，不重跑最後模型
+
+使用 `daily_returns.csv`、`predictions.parquet`、`headline.csv`、`cost_sweep.csv`、
+`dsr.csv` 與本地 `data/processed/final_panel.parquet`：
+
+```bash
+python -m unittest discover -s tests -v
+python stages/rebuild_final_headline.py --output reports/final/headline_rebuilt.csv
+python docs/build_final_report.py
+python docs/build_final_slides.py
+```
+
+報告 builder 需要 `reportlab`、`pypdf`、`matplotlib`，使用本地
+`.build/deps` 與 macOS 的 Arial Unicode 字型。其他作業系統請替換為涵蓋繁體中文的字型。
+簡報採本地可編輯 OOXML，因 Spaces 簡報服務回傳 artifact_preparation_failed；
+圖表內含原生圖表與資料工作簿，另附同內容 PDF 與 10 分鐘講稿。
+
+`reports/final/headline.csv` 為總表數字來源；`all_round_results.csv` 是 216 列完整策略結果，
+含兩種選參目標與參數高原／單點最佳；`historical_trial_ledger.csv` 有 6,480 筆歷史策略層試驗。
+各模型 IC、係數與初始篩選明細保留於原 `reports` 檔案，結果壓縮包也包含這些表。
+
+### Holdout 與研究限制
+
+依研究者聲明，建立此 branch 後未查看 main 的結果，2022–2026 保留為本線最後 holdout。
+5a 先凍結，再下載與單次評估；助手撰稿時於凍結後查讀另一研究歷史，未據此調參。
+main 的研究成果不列為研究者的期中成果。段內 holdout 已參與後續設計與特徵篩選，
+仍屬探索性結果。詳見 `reports/final/evidence_scope.md`。

@@ -13,7 +13,8 @@ OUT=Path(__file__).resolve().parents[1]/'reports/final'
 def metrics(r):
     r=np.asarray(r);eq=np.cumprod(1+r)
     peaks=np.maximum.accumulate(np.r_[1.,eq])[1:]
-    return dict(total=eq[-1]-1,annual=eq[-1]**(252/len(r))-1,sharpe=np.mean(r)/np.std(r,ddof=1)*np.sqrt(252),mdd=np.min(eq/peaks-1),n=len(r))
+    sd=np.std(r,ddof=1)
+    return dict(total=eq[-1]-1,annual=eq[-1]**(252/len(r))-1,sharpe=np.mean(r)/sd*np.sqrt(252) if sd>0 else 0.,mdd=np.min(eq/peaks-1),n=len(r))
 
 
 def ic_ci(signal,target,horizon):
@@ -33,7 +34,8 @@ def sharpe_ci(r):
     starts=rng.integers(0,n,size=(2000,int(np.ceil(n/20))))
     idx=(starts[:,:,None]+np.arange(20))%n
     a=r[idx.reshape(2000,-1)[:,:n]]
-    s=a.mean(axis=1)/a.std(axis=1,ddof=1)*np.sqrt(252)
+    sd=a.std(axis=1,ddof=1)
+    s=np.divide(a.mean(axis=1),sd,out=np.zeros(len(a)),where=sd>0)*np.sqrt(252)
     return np.percentile(s,[2.5,97.5])
 
 
@@ -68,14 +70,16 @@ def diagnose(panel,market,bundle,pred,days):
                 row=dict(period=period,strategy=name,**st,sharpe_lo=lo,sharpe_hi=hi,turnover=count*252/len(r),**info)
                 if name!='buy_hold':
                     sig=pred.s if name=='5a' else -panel.tx_basis
-                    row.update(ic_ci(sig.loc[pdays],(panel[f'ret_{mdl.y}']-panel.ret_1).loc[pdays],mdl.y))
+                    target=(panel[f'ret_{mdl.y}']-panel.ret_1).loc[pdays].copy()
+                    target.iloc[-(mdl.y-1):]=np.nan  # labels cannot cross period boundary
+                    row.update(ic_ci(sig.loc[pdays],target,mdl.y))
                 for mult in [0,.5,1,1.5,2,3]:
                     rr=ret_cost(pdays,name,mult);sweep.append(dict(period=period,strategy=name,cost_multiple=mult,**metrics(rr)))
                     if mult==0:row['gross_sharpe']=metrics(rr)['sharpe']
                 def terminal(extra):return np.prod(1+ret_cost(pdays,name,1,extra).to_numpy())-1
                 if terminal(0)<=0:row['break_even_extra_bps']=0
                 else:
-                    row['break_even_extra_bps']=brentq(terminal,0,.25)*10000 if terminal(.25)<0 else np.nan
+                    row['break_even_extra_bps']=brentq(terminal,0,.99)*10000 if terminal(.99)<0 else np.nan
                 rows.append(row)
     finally:
         w.COMMISSION,w.SELL_TAX,w.SLIP_TICKS=orig;w.adjusted_0050,w.load=old_adj,old_load

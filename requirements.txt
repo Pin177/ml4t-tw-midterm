@@ -4,3 +4,6 @@ pyarrow
 scipy
 scikit-learn
 lightgbm
+matplotlib
+reportlab
+pypdf
