@@ -325,11 +325,8 @@ def limit_prices(raw, ref_prev):
 class Market:
     def __init__(self):
         raw, adj = adjusted_0050()
-        div = load("div_0050").set_index("date")
-        prev_close = raw["close"].shift(1)
-        ref = prev_close.copy()
-        common = ref.index.intersection(div.index)
-        ref.loc[common] = div.loc[common, "after_price"]  # 除息日用參考價
+        from s01_features import reference_prices_0050
+        ref = reference_prices_0050(raw, load("div_0050"))
         up, dn = limit_prices(raw, ref.to_numpy())
         self.df = pd.DataFrame({
             "open": raw["open"], "adj_open": adj["open"], "adj_close": adj["close"],

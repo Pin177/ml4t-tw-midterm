@@ -18,27 +18,75 @@ OUT = ROOT / "data" / "processed"
 SCREEN_END = pd.Timestamp("2021-12-31")
 
 
-def load(name):
+def load(name, end=SCREEN_END):
     df = pd.read_parquet(RAW / f"{name}.parquet")
     df["date"] = pd.to_datetime(df["date"])
-    return df[df["date"] <= SCREEN_END]
+    return df[df["date"] <= pd.Timestamp(end)]
 
 
 # ---------------------------------------------------------------- 價格
-def prices(name):
-    df = load(name).set_index("date").sort_index()
+def prices(name, end=SCREEN_END):
+    df = load(name, end=end).set_index("date").sort_index()
     df = df.rename(columns={"max": "high", "min": "low"})[["open", "high", "low", "close", "Trading_Volume"]]
     df = df[(df["open"] > 0) & (df["close"] > 0)]
     return df
 
 
-def adjusted_0050():
-    px = prices("px_0050")
-    div = load("div_0050")
-    factor = pd.Series(1.0, index=px.index)
+# Effective on the first post-split trading day, not the suspension start.
+# Official issuer announcement, 2025-06-17:
+# https://www.twse.com.tw/zh/ETFortune/announcement?company=A00005&date=20250617&fund=0050&seq=1&type=all
+SPLITS_0050 = ((pd.Timestamp("2025-06-18"), 4.0),)
+
+
+def adjustment_factors_0050(index, dividends):
+    """Backward-adjust raw OHLC; retain raw prices for execution/tick sizes.
+
+    Only events up to the supplied price endpoint are applied. Input must be
+    unadjusted FinMind prices and dividend-only reference-price records.
+    Split events must not also appear in the dividend table.
+    """
+    index = pd.DatetimeIndex(index)
+    if index.empty or index.has_duplicates or not index.is_monotonic_increasing:
+        raise ValueError("Price dates must be nonempty, unique and sorted")
+    div = dividends.copy()
+    div["date"] = pd.to_datetime(div["date"])
+    div = div[div["date"] <= index[-1]]
+    if div["date"].duplicated().any():
+        raise ValueError("Duplicate dividend events")
+    factor = pd.Series(1.0, index=index)
     for _, r in div.iterrows():
-        f = r["after_price"] / r["before_price"]
-        factor[factor.index < r["date"]] *= f  # 除息日之前的價格往下還原
+        before, after = float(r["before_price"]), float(r["after_price"])
+        if not np.isfinite([before, after]).all() or not 0 < after <= before:
+            raise ValueError("Invalid dividend reference prices")
+        if any(r["date"] == day for day, _ in SPLITS_0050):
+            raise ValueError("Split date also in dividend table: avoid double adjustment")
+        factor.loc[index < r["date"]] *= after / before
+    for day, ratio in SPLITS_0050:
+        if day <= index[-1]:
+            factor.loc[index < day] /= ratio
+    return factor
+
+
+def reference_prices_0050(raw, dividends):
+    """Raw-price reference for daily limits, including split resumption."""
+    ref = raw["close"].shift(1).copy()
+    for day, ratio in SPLITS_0050:
+        if day in ref.index:
+            # Exchange reference is rounded to the post-split price tick.
+            value = ref.loc[day] / ratio
+            unit = 0.01 if value < 50 else 0.05
+            ref.loc[day] = np.floor(value / unit + 0.5 + 1e-9) * unit
+    for _, row in dividends.iterrows():
+        day = pd.Timestamp(row["date"])
+        if day in ref.index:
+            ref.loc[day] = row["after_price"]
+    return ref
+
+
+def adjusted_0050(end=SCREEN_END):
+    px = prices("px_0050", end=end)
+    div = load("div_0050", end=end)
+    factor = adjustment_factors_0050(px.index, div)
     adj = px[["open", "high", "low", "close"]].mul(factor, axis=0)
     return px, adj
 
