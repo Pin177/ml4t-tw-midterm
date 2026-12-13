@@ -37,3 +37,12 @@
 - 先 `--until test`，commit（`6fcc281`）後再 `--until val`。
 - 結果：`reports/stage2_r2/summary.md`。試驗數 480 組，Stage 2 累計 810 組。
 - 研究者決定：第 2 輪不採用（2026-12-13），結果只留存紀錄。
+
+### 步驟 6：Stage 3 多因子濾網研究框架（methodology 第 7 節）
+
+- 研究者決定：只做多、只用 0050 日線事件、擴展視窗 3 個 fold、新增 4 個 Supertrend 狀態因子、做 RuleFit。
+- 安裝 `matplotlib`、`imodels`（RuleFit，需要 `six`）。
+- `stages/s30_events.py`：事件資料集 88 筆（87 筆已出場），含反事實淨報酬、R、MFE／MAE、whipsaw 標籤。每股損益與 Stage 2 的標籤完全一致（差 0），停損、出場價與 baseline 交易一致。
+- `stages/s31_factors.py`：各 fold 開發期內的因子研究。
+- `stages/s32_models.py`：M0–M7，內層逐年驗證選參數與門檻，外層 3 個 fold 用完整回測評估；隨機拒絕對照、成本加倍、block bootstrap、ablation。
+- `stages/s33_report.py`：圖表與 `reports/stage3/summary.md`。

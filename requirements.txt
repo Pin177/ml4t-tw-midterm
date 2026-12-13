@@ -6,3 +6,6 @@ scikit-learn
 lightgbm
 hmmlearn
 threadpoolctl
+matplotlib
+imodels
+six
