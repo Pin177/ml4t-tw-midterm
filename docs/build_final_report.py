@@ -19,6 +19,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer,Table,TableStyle,PageBreak,Image,KeepTogether
 from final_diagnostics import ic_ci
+from report_data import load_report_panel
 
 R=ROOT/'reports/final';FIG=R/'figures';FIG.mkdir(exist_ok=True)
 OUT=ROOT/'output/pdf';OUT.mkdir(parents=True,exist_ok=True)
@@ -58,7 +59,7 @@ def ci(a,b):return f'[{a:.2f}, {b:.2f}]'
 
 def load():
     global headline,daily,pred,panel,freeze,dsr,cost,coeff,allresults,rounds,summary
-    headline=pd.read_csv(R/'headline.csv');daily=pd.read_csv(R/'daily_returns.csv',parse_dates=['date']);pred=pd.read_parquet(R/'predictions.parquet');panel=pd.read_parquet(ROOT/'data/processed/final_panel.parquet')
+    headline=pd.read_csv(R/'headline.csv');daily=pd.read_csv(R/'daily_returns.csv',parse_dates=['date']);pred=pd.read_parquet(R/'predictions.parquet');panel=load_report_panel()
     extra=ROOT/'reports/supplement_r2/daily_returns.csv'
     if extra.exists():daily=pd.concat([daily,pd.read_csv(extra,parse_dates=['date'])],ignore_index=True)
     freeze=json.loads((R/'frozen.json').read_text());dsr=pd.read_csv(R/'dsr.csv');cost=pd.read_csv(R/'cost_sweep.csv');coeff=pd.read_csv(R/'final_coefficients.csv')
@@ -127,7 +128,7 @@ def report():
     page('2 設定、切分與證據邊界')
     P('0050 研究線原始卡片於 2026/12/2 鎖定：開發資料只到 2021 年底，2022/1–2026/11 留作最後測試。價格特徵一律落後一個交易日；交易只做多或空手，不槓桿、不放空。')
     import s04_windows as w
-    dev=pd.read_parquet(ROOT/'data/processed/development_panel.parquet')
+    dev=panel.loc[panel.index <= '2021-12-31']
     rr=[]
     for i,start in w.WINDOWS:
         per=w.window_periods(dev.index,start)
@@ -277,7 +278,7 @@ def report():
     risk('部分舊規格仍停在候選清單，實作已進一步簡化。應同時核對版本與程式，不能把後來選擇補寫成最初假說。')
     page('附錄 D 試驗帳本、版本與重現方式')
     T(['項目','次數／檔案'],[['第1／第2輪','864／864'],['第3a／第3b輪','1,728／1,728'],['第4輪','432'],['第5a／5b輪合計','432'],['第6a／6b輪合計','432'],['歷史策略層','6,480'],['最終 5a／非 ML','72／24'],['5a評估時搜尋合計','6,576'],['後續追加第二輪','288，累計6,864；詳附錄F'],['內層搜尋','Ridge 7 個 λ；Elastic Net 21 組；LightGBM 4 個樹數，各有5折，未等同獨立策略試驗']],[170,340])
-    P('原始 repo：https://github.com/Pin177/ml4t-tw-midterm。工作分支 etf0050-final-report，凍結 commit bdb0584。此次未推送遠端；提交前須將本地分支與資料快照按實際權限備份。')
+    P('原始 repo：https://github.com/Pin177/ml4t-tw-midterm。工作分支 etf0050-final-report，凍結 commit bdb0584。程式、結果與交件檔案以 etf0050-final-report 分支及其 PR 版本為準；原始資料另以 SHA256 清單核對。')
     P('setup.yaml / reports/final/frozen.json 保存最終設定；model.pkl 保存凍結模型。predictions.parquet、daily_returns.csv、trades.csv 保存一次評估的輸出；headline.csv、cost_sweep.csv、dsr.csv 與 figures 可由這些輸出核對。all_round_results.csv 及 historical_trial_ledger.csv 提供全輪明細。')
     P('根目錄 README 的期末段落列出資料重建、評估守門與報告重建指令。已完成的最後測試不可直接重跑 evaluate；報告重新排版只讀保存結果，不重新預測、不重新選參。')
     risk('FinMind 與證交所後續修正可能改變重新下載結果；必須保留原始快照與 SHA256 清單，不能保證只靠網址就重現同一歷史版本。')

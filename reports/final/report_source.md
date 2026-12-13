@@ -682,7 +682,7 @@ What could break this? 部分舊規格仍停在候選清單，實作已進一步
 | 後續追加第二輪 | 288，累計6,864；詳附錄F |
 | 內層搜尋 | Ridge 7 個 λ；Elastic Net 21 組；LightGBM 4 個樹數，各有5折，未等同獨立策略試驗 |
 
-原始 repo：https://github.com/Pin177/ml4t-tw-midterm。工作分支 etf0050-final-report，凍結 commit bdb0584。此次未推送遠端；提交前須將本地分支與資料快照按實際權限備份。
+原始 repo：https://github.com/Pin177/ml4t-tw-midterm。工作分支 etf0050-final-report，凍結 commit bdb0584。程式、結果與交件檔案以 etf0050-final-report 分支及其 PR 版本為準；原始資料另以 SHA256 清單核對。
 
 setup.yaml / reports/final/frozen.json 保存最終設定；model.pkl 保存凍結模型。predictions.parquet、daily_returns.csv、trades.csv 保存一次評估的輸出；headline.csv、cost_sweep.csv、dsr.csv 與 figures 可由這些輸出核對。all_round_results.csv 及 historical_trial_ledger.csv 提供全輪明細。
 

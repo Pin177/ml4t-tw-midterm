@@ -1,130 +1,91 @@
-# 0050 機器學習交易研究與期末報告
+# 0050 機器學習交易研究
 
-本分支保留 0050 特徵篩選與第 1–6 輪完整實驗。期末主模型採第 5a 輪 Ridge，最後 holdout 依凍結規格單次執行；報告、簡報與重現方式見下方「期末報告版本」。
+ML4T 期末專案：以台指期價差、匯率與價格趨勢等資訊，研究 0050 日線的做多／空手擇時。此版本取代原本 `main` 的個股月頻研究，保留本研究第 1–6 輪的程式、規格、失敗結果與完整試驗紀錄。
 
-規格、假說和判斷標準都寫在 [docs/feature_spec.md](docs/feature_spec.md)，在跑任何測試之前已經 commit 鎖定。
+主模型是事前選定的 **第 5a 輪 Ridge**。看到最後結果後，另依研究者要求追加 **第 2 輪 C-only Ridge** 比較。兩輪都只以 2021 年底以前的資料訓練與選參，補充比較的事後性質另行標示。
 
-## 樣本切分
+## 先看成果
 
-| 區間 | 用途 |
+| 檔案 | 內容 |
 | --- | --- |
-| 2004-01 ~ 2021-12 | feature 篩選與建模 |
-| 2022-01 ~ 2026-11 | holdout，最後只跑一次，篩選階段完全不下載 |
+| [期末報告 PDF](deliverables/0050_final_report_v1.pdf) | 正文 14 頁＋附錄 15 頁，完整機制、切分、所有輪次與最後結果 |
+| [簡報 PowerPoint](deliverables/0050_final_presentation_v1.pptx) | 12 張，可編輯文字、表格與原生圖表 |
+| [投影用簡報 PDF](deliverables/0050_final_presentation_v1.pdf) | 同版簡報，方便直接投影 |
+| [10 分鐘講稿](deliverables/speaker_notes.md) | 逐張時間安排、重點與 Q&A |
+| [專案說明](docs/PROJECT.md) | 研究問題、各輪修改原因、結果與限制 |
+| [重現指南](docs/REPRODUCIBILITY.md) | 新 clone 的離線核對、重建文件與原始資料流程 |
+| [main 整體置換說明](docs/MAIN_REPLACEMENT.md) | PR 合併範圍與完整檔案樹驗證方式 |
 
-## 執行
+報告仍是初稿，交件前須補入組員資訊、本人期中原提案與教師回饋的正式對照。
 
-Python 3.14，從 repo 根目錄：
+## 最後期間結果
+
+2022-01 至 2026-11，扣手續費、ETF 證交稅與滑價，使用同樣的交易日與成交慣例：
+
+| 策略 | 總報酬 | 年化報酬 | Sharpe | 最大回撤 |
+| --- | ---: | ---: | ---: | ---: |
+| **5a Ridge（事前主模型）** | **5.47%** | 1.14% | **0.157** | −32.00% |
+| 第 2 輪 Ridge（事後追加） | 33.29% | 6.31% | 0.438 | −32.84% |
+| 非 ML 負價差規則 | 7.84% | 1.62% | 0.222 | −12.48% |
+| 0050 買進持有 | 205.69% | 26.85% | 1.068 | −33.96% |
+
+**兩個 ML 版本均未勝過被動持有。** 5a 的訊號 IC 從驗證期 0.343 轉為最後期間 −0.113，第二輪最後 IC 約 −0.00008。完整信賴區間、成本敏感度與 DSR 見報告及 [數字來源](reports/final/headline.csv)、[第二輪比較](reports/supplement_r2/comparison.csv)。
+
+## 固定時間切分
+
+| 期間 | 精確日期 | 用途 |
+| --- | --- | --- |
+| 訓練 | 2014-01-02–2019-12-30 | 配適標準化、模型、OOF 訊號與門檻 |
+| 驗證 | 2019-12-31–2021-12-30 | 選天期、門檻及參數高原 |
+| 最後 holdout | 2022-01-01–2026-11-30 | 固定模型後單次評估，依實際交易日 |
+
+這是原規格將 2014–2021 視窗的 **60:20 正規化為 75%／25%**。訓練尾端刪除跨界標籤，選參後不重訓。早期三個 8 年開發視窗的精確切點與各輪修訂見 [研究機制](docs/methodology.md)。
+
+## 新 clone 可以先做什麼
+
+使用 Python 3.14；鎖定版本與環境分別見 [requirements-final.lock.txt](requirements-final.lock.txt)、[runtime_versions.json](reports/final/runtime_versions.json)。
 
 ```bash
-python -m venv .venv
-.venv/bin/pip install -r requirements.txt
-.venv/bin/python data/fetch_features.py   # 下載原始資料到 data/raw/finmind/，約 15 分鐘
-.venv/bin/python stages/s01_features.py   # 計算特徵與目標 → data/processed/panel.parquet
-.venv/bin/python stages/s02_screen.py     # v1 篩選檢定 → reports/feature_screen.*
-(cd stages && ../.venv/bin/python s03_reference.py)  # v2 參考表 → reports/feature_reference.csv
-.venv/bin/python stages/s04_windows.py --until holdout   # 三視窗驗證（預設第 2 輪）→ reports/windows/
+python3.14 -m venv .venv
+.venv/bin/python -m pip install -r requirements-final.lock.txt
+.venv/bin/python -m unittest discover -s tests -v
+.venv/bin/python tests/check_final_outputs.py
+.venv/bin/python stages/rebuild_final_headline.py --output /tmp/0050-headline-rebuilt.csv
 ```
 
-## 資料
+上述核對使用 Git 內已保存的報酬、預測與 [特徵快照](reports/final/input_panel.parquet)，**不需下載原始資料，也不重新執行模型**。LightGBM 在 macOS 另需 OpenMP；若安裝遇到 `libomp` 問題，見重現指南。
 
-全部來自 [FinMind](https://finmindtrade.com/) 公開 API（未使用 token），它轉載證交所、期交所、公開資訊觀測站和台灣銀行的資料，不是官方來源。原始資料不放進 git。
+```bash
+# 以保存結果重建報告與簡報；目前文件字型配置以 macOS 為準
+.venv/bin/python docs/build_final_report.py
+.venv/bin/python docs/build_final_slides.py
+```
 
-| 資料 | 起始 |
-| --- | --- |
-| 0050、台積電、加權指數日線，0050 除息 | 2004 |
-| 台積電月營收 | 2002 |
-| 台積電季報（IFRS） | 2012 Q1 |
-| 台銀美元即期匯率 | 2006 |
-| 台指期、台指選擇權各履約價日行情 | 2004 |
+重建檔案寫入 `output/`；已審閱的交件檔案保存在 `deliverables/`。完整資料下載、歷史實驗與文件字型需求見 [重現指南](docs/REPRODUCIBILITY.md)。
 
-## 檔案
+## 程式與證據位置
 
 | 路徑 | 用途 |
 | --- | --- |
-| `docs/methodology.md` | 整體機制、時間軸與注意事項 |
-| `docs/feature_spec.md` | 特徵規格書（v2，鎖定） |
-| `data/fetch_features.py` | 下載原始資料，結束日寫死在 2021-12-31 |
-| `stages/s01_features.py` | 依規格書的時間軸計算特徵與目標 |
-| `stages/s02_screen.py` | IC、區塊 bootstrap、前後半段、placebo、Bonferroni |
-| `reports/` | 篩選結果 |
+| `docs/feature_spec.md` | 原始假說、特徵卡與逐版變更 |
+| `docs/methodology.md` | 時間軸、交易、成本、驗證與選參機制 |
+| `docs/implementation_log.md` | 每輪實作與執行紀錄 |
+| `data/` | FinMind 與證交所資料下載程式；原始快取不進 Git |
+| `stages/s01_features.py` | 特徵、標籤、除息與 2025 年分割還原 |
+| `stages/s04_windows.py` | 第 1–6 輪模型、三視窗與參數高原 |
+| `stages/final_5a.py` | 已凍結 5a 的原始準備、下載、單次評估流程 |
+| `stages/supplement_r2.py` | 第二輪的追加比較與結果恢復流程 |
+| `reports/windows/` | 全輪結果與 6,480 筆歷史策略層試驗 |
+| `reports/final/` | 5a 凍結設定、模型、一次預測、逐日損益與診斷 |
+| `reports/supplement_r2/` | 第二輪凍結設定、結果與追加搜尋校正 |
+| `deliverables/` | 版本化的報告、簡報與講稿 |
 
-```bash
-.venv/bin/python stages/s05_dashboard.py   # 進出場 dashboard → reports/dashboard/index.html
-```
+## 證據邊界
 
-## 期末報告版本（etf0050-final-report）
+- 早期段內 holdout 已參與後續設計與第 5 輪特徵篩選，屬探索性資料。
+- 最後期間在本研究線事前保留；5a 於 `bdb0584` 凍結後才下載與評估。
+- 第二輪是看到 5a 結果後追加，於 `1079748` 固定設定，不能追認為事前選定的主測試。
+- 歷史 6,480 組，加最終 5a 72 組及非 ML 24 組，原主測試計 6,576 組；追加第二輪 288 組後合計 6,864 組。
+- 保留 `EVALUATION_STARTED.json`、`COMPLETED.json` 與原始結果；不刪除 marker 重新宣稱資料未見。
 
-主候選為第 5a 輪 Ridge。`setup.yaml` 是 YAML 1.2 相容的 JSON 設定，
-`reports/final/frozen.json` 與 `model.pkl` 保存讀取最後測試前已固定的規格及模型。
-本地分支由 `etf0050-features` 的 f777700 建立，凍結模型的 commit 為 bdb0584。
-
-### 資料與模型流程
-
-從 repo 根目錄使用 Python 3.14 環境；`requirements-final.lock.txt` 記錄此版的確切套件版本，`reports/final/runtime_versions.json` 記錄執行環境：
-
-```bash
-# 原有開發資料，均只下載至 2021-12-31
-python data/fetch_features.py
-python data/fetch_intraday.py fetch
-python data/fetch_intraday.py build
-python stages/s01_features.py
-# 將該次開發 panel 保留為獨立快照
-cp data/processed/panel.parquet data/processed/development_panel.parquet
-# 全新研究線才可執行 prepare；本版 frozen.json 已存在，程式會拒絕覆寫
-python stages/final_5a.py prepare
-# 凍結與保存版本之後，下載最後期間原始資料，可中斷接續
-python stages/final_5a.py fetch
-# 每個凍結版本只允許一次 evaluate，exclusive marker 防止不小心重跑
-python stages/final_5a.py evaluate
-```
-
-已完成的版本請保留 `EVALUATION_STARTED.json` 與 `COMPLETED.json`，不要刪除 marker
-來假裝重新封存。同一最後期間的成本掃描與統計區間，使用固定模型及固定參數，
-是同次執行中的診斷，沒有用來再次挑模型。
-
-最後期間資料建在此獨立 worktree 的 `data/raw`，不會修改其他 worktree 的 raw 檔。
-原始資料不進 Git。保留同次下載的原始快照與 SHA256 清單，因供應商可能修正資料。
-完整原始檔很大，不包含在成果壓縮檔。
-
-### 只重建圖表與報告，不重跑最後模型
-
-使用 `daily_returns.csv`、`predictions.parquet`、`headline.csv`、`cost_sweep.csv`、
-`dsr.csv` 與本地 `data/processed/final_panel.parquet`：
-
-```bash
-python -m unittest discover -s tests -v
-python stages/rebuild_final_headline.py --output reports/final/headline_rebuilt.csv
-python docs/build_final_report.py
-python docs/build_final_slides.py
-```
-
-報告 builder 需要 `reportlab`、`pypdf`、`matplotlib`，使用本地
-`.build/deps` 與 macOS 的 Arial Unicode 字型。其他作業系統請替換為涵蓋繁體中文的字型。
-簡報採本地可編輯 OOXML，因 Spaces 簡報服務回傳 artifact_preparation_failed；
-圖表內含原生圖表與資料工作簿，另附同內容 PDF 與 10 分鐘講稿。
-
-`reports/final/headline.csv` 為總表數字來源；`all_round_results.csv` 是 216 列完整策略結果，
-含兩種選參目標與參數高原／單點最佳；`historical_trial_ledger.csv` 有 6,480 筆歷史策略層試驗。
-各模型 IC、係數與初始篩選明細保留於原 `reports` 檔案，結果壓縮包也包含這些表。
-
-### Holdout 與研究限制
-
-依研究者聲明，建立此 branch 後未查看 main 的結果，2022–2026 保留為本線最後 holdout。
-5a 先凍結，再下載與單次評估；助手撰稿時於凍結後查讀另一研究歷史，未據此調參。
-main 的研究成果不列為研究者的期中成果。段內 holdout 已參與後續設計與特徵篩選，
-仍屬探索性結果。詳見 `reports/final/evidence_scope.md`。
-
-### 第二輪補充比較
-
-使用者在看到5a最後結果後追加第二輪C-only。維持原定2014–2021的75/25訓練／選參切分，
-標準化與門檻只用訓練，主目標扣成本Sharpe高原，選參後不重訓。
-`reports/supplement_r2/frozen.json` 與1079748保存設定與模型；288組新增試驗使本線合計6,864組。
-其2022–2026結果屬事後追加的探索比較。一次預測與逐日回測結果保存在該目錄；
-係數報表的Pipeline介面修正僅讀保存結果完成，沒有重跑預測或回測。
-
-```bash
-# 新的補充版本才可prepare/evaluate；既有結果會由marker阻擋覆寫
-python stages/supplement_r2.py prepare
-python stages/supplement_r2.py fetch
-python stages/supplement_r2.py evaluate
-```
+這個 PR 以 0050 專案完整取代舊 `main` 的目前檔案內容；舊版本仍保留在 Git 歷史，不變更其他研究分支或 worktree。

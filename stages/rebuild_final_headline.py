@@ -5,13 +5,14 @@ import numpy as np
 import pandas as pd
 from scipy.optimize import brentq
 from final_diagnostics import metrics,ic_ci,sharpe_ci
+from report_data import load_report_panel
 
 ROOT=Path(__file__).resolve().parents[1];R=ROOT/'reports/final'
 
 
 def main(output):
     cfg=json.loads((R/'frozen.json').read_text());daily=pd.read_csv(R/'daily_returns.csv',parse_dates=['date'])
-    pred=pd.read_parquet(R/'predictions.parquet');panel=pd.read_parquet(ROOT/'data/processed/final_panel.parquet')
+    pred=pd.read_parquet(R/'predictions.parquet');panel=load_report_panel()
     trades=pd.read_csv(R/'trades.csv',parse_dates=['date']);cost=pd.read_csv(R/'cost_sweep.csv')
     rows=[];y=int(cfg['selected']['y'])
     for (period,name),d in daily.groupby(['period','strategy']):
