@@ -76,3 +76,13 @@
 - `holdout.py`：需 `--holdout` 才執行，**未執行**。
 - 結果：`reports/intraday/summary.md`（人工撰寫）、`reports/intraday/tables.md`（自動產生）。Stage 2 試驗數 456 組、Stage 3 試驗數 10,110 組。因果性檢查截斷前後差異全部為 0（另以刻意前視欄位確認檢查會抓到）。
 - 第一次因果性表格因 `0 × inf = NaN` 顯示成 NaN（assert 仍通過），修正 `features.causality_check` 後重跑。
+
+### 步驟 10：每日重置指標模式（methodology 10.11，研究者要求「改成每天開盤重新計算指標，5 分 K 再跑一次」）
+
+- `s10_baseline.add_supertrend(bars, mode)`、`features.base_features(..., mode)`、`features.hmm_features_daily`：`mode="daily"` 逐日計算 Supertrend、ADX、AMA、RSI、regime（視窗縮成 12／24 根）；HMM 觀測值只用當天、filtered 遞迴每天重置、參數每 5 天用過去交易日重估。當天最後一根的翻多不帶到隔天。
+- 各腳本加 `--mode daily`（`s30_events.py --daily`），輸出另放 `*_daily`／`baseline_daily_reset/`。用 concat 模式重跑 baseline 與事件，結果與上一個 commit 完全相同（`summary.csv` 只多了 `flips_up_last_bar_dropped`、`zero_contract_share` 兩列）。
+- 實測暖機：Supertrend 第 10 根有狀態、第 11 根起可翻轉（實際最早第 12 根）；±DI 第 15 根、ADX(14) 第 28 根、AMA 斜率第 22 根、RSI 第 15 根、RSI 均線第 23 根、regime 第 24 根、HMM 第 12 根。
+- 因果性檢查（5、1 分 K 每日重置）：差異全部為 0。
+- 5 分 K 每日重置：研究期 39 次翻多、10 筆交易；Stage 2 沒有組合達到最少交易數（456 組試驗，全部不交易），Stage 3 每個 fold 訓練事件都少於 30 筆，沒有選出模型（試驗 0）。
+- `s20_filters.py`：沒有任何組合可選時 `info` 為 None 會出錯，改成空 dict（不影響之前的結果）。
+- 1 分 K 每日重置的 Stage 2（456 組）、Stage 3（10,110 組）也一併跑完。結果：`reports/intraday/summary.md` 第 6 節。

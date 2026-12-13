@@ -16,18 +16,22 @@ OUT = C.REPORT / "events"
 WHIPSAW_K = [5, 10, 20, 30]
 
 
-def prepare(minutes, use_cache=True):
+def tag(minutes, mode):
+    return f"{minutes}min" + ("" if mode == "concat" else "_daily")
+
+
+def prepare(minutes, use_cache=True, mode="concat"):
     """bars（含 Supertrend）與 feature。HMM 結果快取在 data/processed/tx_intraday/。"""
-    bars = base.build(minutes)
+    bars = base.build(minutes, mode)
     C.PROCESSED.mkdir(parents=True, exist_ok=True)
-    cache = C.PROCESSED / f"hmm_{minutes}min.parquet"
+    cache = C.PROCESSED / f"hmm_{tag(minutes, mode)}.parquet"
     if use_cache and cache.exists():
         hmm = pd.read_parquet(cache)
         assert hmm.index.equals(bars.index)
     else:
-        hmm = F.hmm_features(bars)
+        hmm = F.hmm_features(bars) if mode == "concat" else F.hmm_features_daily(bars)
         hmm.to_parquet(cache)
-    return bars, F.base_features(bars, hmm=hmm)
+    return bars, F.base_features(bars, hmm=hmm, mode=mode)
 
 
 def build_events(bars, f, costs=None):
@@ -93,17 +97,12 @@ def event_summary(ev):
     return one(ev)
 
 
-def causality(minutes):
+def causality(minutes, mode="concat"):
     """截斷未來 K 棒後重算 Supertrend 與所有 feature，比較截斷點之前的值。"""
     def build_fn(raw):
-        from s10_supertrend_baseline import supertrend
         b = raw[["open", "high", "low", "close", "volume", "day", "bar_in_day", "is_last", "is_first"]].copy()
-        st = supertrend(b["high"], b["low"], b["close"])
-        b = b.join(st.rename(columns={"line": "st_line", "trend": "st_trend", "atr": "st_atr"}))
-        prev = b["st_trend"].shift(1)
-        b["flip_up"] = (b["st_trend"] == 1) & (prev == -1)
-        b["flip_dn"] = (b["st_trend"] == -1) & (prev == 1)
-        out = F.base_features(b)
+        b = base.add_supertrend(b, mode)
+        out = F.base_features(b, mode=mode)
         out["st_line"], out["st_trend"] = b["st_line"], b["st_trend"].astype(float)
         out["flip_up"] = b["flip_up"].astype(float)
         return out
@@ -114,24 +113,29 @@ def causality(minutes):
 
 def main():
     import sys
+    mode = "daily" if "--daily" in sys.argv else "concat"
+    freqs = C.FREQS if mode == "concat" else [5, 1]
+    sfx = "" if mode == "concat" else "_daily"
     OUT.mkdir(parents=True, exist_ok=True)
     rows = {}
-    for m in C.FREQS:
-        bars, f = prepare(m)
+    for m in freqs:
+        bars, f = prepare(m, mode=mode)
         ev = build_events(bars, f)
-        ev.to_csv(OUT / f"events_{m}min.csv", index=False)
-        rows[f"{m}min"] = event_summary(ev)
-        rows[f"{m}min_sizable"] = event_summary(ev[ev["contracts_at_start"] > 0])
+        ev.to_csv(OUT / f"events_{tag(m, mode)}.csv", index=False)
+        t = tag(m, mode)
+        rows[t] = event_summary(ev)
+        rows[f"{t}_sizable"] = event_summary(ev[ev["contracts_at_start"] > 0])
         ev2 = build_events(bars, f, E.Costs().scaled(2))
-        rows[f"{m}min_cost2x"] = event_summary(ev2)
-    pd.DataFrame(rows).to_csv(OUT / "event_summary.csv")
+        rows[f"{t}_cost2x"] = event_summary(ev2)
+        print(t, "翻多時 feature 缺值比例：", ev[F.FEATURES].isna().mean().round(3)[lambda x: x > 0].to_dict())
+    pd.DataFrame(rows).to_csv(OUT / f"event_summary{sfx}.csv")
     print(pd.DataFrame(rows).round(4).to_string())
     if "--causality" in sys.argv:
         res = {}
-        for m in C.FREQS:
-            res[f"{m}min"] = causality(m)
+        for m in freqs:
+            res[tag(m, mode)] = causality(m, mode)
         c = pd.DataFrame(res)
-        c.to_csv(OUT / "causality.csv")
+        c.to_csv(OUT / f"causality{sfx}.csv")
         print(c.to_string())
         assert (c.fillna(0) < 1e-8).all().all(), "因果性檢查失敗"
         print("因果性檢查通過：截斷未來資料後，所有 feature、Supertrend 線與翻多旗標都不變")

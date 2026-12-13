@@ -154,6 +154,45 @@ def main():
     line_chart({k: C.CAPITAL * (1 + r3[k]).cumprod() for k in pick if k in r3},
                "Stage 3：測試月串接權益（1 分 K，部分模型）", FIG / "stage3_equity.png")
 
+    # ---- 每日重置 vs 跨日串接（methodology 10.11）
+    bd = R / "baseline_daily_reset" / "summary.csv"
+    if bd.exists():
+        bdf = pd.read_csv(bd, index_col=0).T
+        keys = ["5min", "5min_cost2x", "1min", "1min_cost2x", "15min"]
+        both = pd.concat([b.loc[keys].assign(mode="concat"), bdf.loc[keys].assign(mode="daily")])
+        cmp_cols = ["mode", "total_return", "sharpe", "sharpe_ci_lo", "sharpe_ci_hi", "mdd_daily", "flips_up",
+                    "trades", "trades_per_day", "win_rate", "avg_R", "skip_zero_contracts", "zero_contract_share",
+                    "gross_pnl", "cost_total", "cost_to_gross_abs", "eod_exits", "flips_up_last_bar_dropped"]
+        out.append("## 每日重置 vs 跨日串接：Baseline\n\n" + fmt(
+            both[cmp_cols].reset_index().rename(columns={"index": "row"}),
+            pct=["total_return", "mdd_daily", "win_rate", "zero_contract_share"]))
+        esd = pd.read_csv(R / "events" / "event_summary_daily.csv", index_col=0).T
+        out.append("### 每日重置：事件層級\n\n" + fmt(esd.reset_index().rename(columns={"index": "row"}),
+                                                pct=["win_rate", "eod_share", "whipsaw_10_rate", "zero_contract_share"]))
+        dd = pd.read_csv(R / "baseline_daily_reset" / "daily_equity.csv", index_col=0, parse_dates=True)
+        line_chart({"5 分 K 跨日串接": d["5min"], "5 分 K 每日重置": dd["5min"],
+                    "1 分 K 跨日串接": d["1min"], "1 分 K 每日重置": dd["1min"]},
+                   "Baseline：每日重置 vs 跨日串接", FIG / "baseline_daily_vs_concat.png")
+        for stage, key in [("stage2", "filter"), ("stage3", "model")]:
+            for fq in ["5min", "1min"]:
+                p = R / stage / f"{fq}_daily" / "summary.csv"
+                if not p.exists():
+                    continue
+                sd = pd.read_csv(p)
+                cols_ = [key, "total_return", "sharpe", "mdd_daily", "trades", "win_rate", "avg_R", "sharpe_cost2x",
+                         "sharpe_diff", "sharpe_diff_lo", "sharpe_diff_hi"]
+                if stage == "stage3":
+                    cols_ += ["acceptance_rate", "random_sharpe_mean", "random_sharpe_p5", "random_sharpe_p95",
+                              "pct_random_below", "accepted_mean_R", "rejected_mean_R", "auc_win", "rank_ic"]
+                cols_ = [x for x in cols_ if x in sd]
+                out.append(f"## 每日重置：{stage}（{fq}，測試月串接）\n\n" + fmt(
+                    sd[cols_], pct=["total_return", "mdd_daily", "win_rate", "acceptance_rate", "pct_random_below"]))
+                fp = R / stage / f"{fq}_daily" / "folds.csv"
+                out.append("### 各 fold\n\n" + fmt(pd.read_csv(fp), pct=["total_return", "win_rate", "accept_rate"]))
+        cd = R / "events" / "causality_daily.csv"
+        if cd.exists():
+            out.append("## 每日重置：因果性檢查\n\n" + md(pd.read_csv(cd, index_col=0).reset_index()))
+
     c = pd.read_csv(R / "events" / "causality.csv", index_col=0)
     out.append("## 因果性檢查（截斷後最大差異）\n\n" + md(c.reset_index()))
     (R / "tables.md").write_text("# 日內研究表格（自動產生）\n\n" + "\n\n".join(out) + "\n")

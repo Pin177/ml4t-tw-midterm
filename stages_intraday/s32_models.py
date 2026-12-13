@@ -6,7 +6,7 @@
   目標 = 被接受、且初始資金下至少能買 1 口的內層事件 R 總和。
 - 測試月用完整引擎回測（每月 1,000,000 元起），對照 M0（全收）、相同接受數的隨機拒絕、成本加倍。
 
-用法：.venv/bin/python stages_intraday/s32_models.py [--freq 1] [--draws 500]
+用法：.venv/bin/python stages_intraday/s32_models.py [--freq 1] [--mode concat|daily] [--draws 500]
 輸出：reports/intraday/stage3/
 """
 import argparse
@@ -240,11 +240,12 @@ def random_benchmark(bars, folds, draws, cache):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--freq", type=int, default=1)
+    ap.add_argument("--mode", choices=["concat", "daily"], default="concat")
     ap.add_argument("--draws", type=int, default=500)
     args = ap.parse_args()
-    out = OUT / f"{args.freq}min"
+    out = OUT / s30.tag(args.freq, args.mode)
     out.mkdir(parents=True, exist_ok=True)
-    bars, f = s30.prepare(args.freq)
+    bars, f = s30.prepare(args.freq, mode=args.mode)
     ev = s30.build_events(bars, f)
     cols = F.FEATURES
 

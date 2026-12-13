@@ -5,7 +5,7 @@
   以內層 Sharpe 的參數高原挑選 C 與門檻，再用訓練期全部已出場事件重訓、預測測試月。
 - 測試月：2026-02 ~ 2026-07，每月從空手、1,000,000 元開始，串接成 6 個月樣本外。
 
-用法：.venv/bin/python stages_intraday/s20_filters.py [--freq 1]
+用法：.venv/bin/python stages_intraday/s20_filters.py [--freq 1] [--mode concat|daily]
 輸出：reports/intraday/stage2/
 """
 import argparse
@@ -98,10 +98,11 @@ def run_ml(bars, ev, cols, fold, log, name):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--freq", type=int, default=1)
+    ap.add_argument("--mode", choices=["concat", "daily"], default="concat")
     args = ap.parse_args()
-    out = OUT / f"{args.freq}min"
+    out = OUT / s30.tag(args.freq, args.mode)
     out.mkdir(parents=True, exist_ok=True)
-    bars, f = s30.prepare(args.freq)
+    bars, f = s30.prepare(args.freq, mode=args.mode)
     ev = s30.build_events(bars, f)
 
     filters = ["baseline", "adx"] + list(F.FILTER_GROUPS)
@@ -134,7 +135,7 @@ def main():
             acc_rate = 1.0 if acc is None else float(acc.reindex(pd.DatetimeIndex(test_ev["signal_time"])).mean()) \
                 if len(test_ev) else np.nan
             fold_rows.append(dict(filter=name, fold=fold["fold"], month=str(a.to_period("M")),
-                                  params=json.dumps(params), **info, test_flips=len(test_ev),
+                                  params=json.dumps(params), **(info or {}), test_flips=len(test_ev),
                                   accept_rate=acc_rate,
                                   **{k: s.get(k) for k in ["total_return", "sharpe", "mdd_daily", "trades",
                                                            "win_rate", "avg_R", "skip_zero_contracts"]}))

@@ -15,6 +15,9 @@ import regime as rg
 
 HMM_PARAMS = dict(burnin_days=20, refit_days=5, n_restarts=5, vol_window=21)
 RULE_PARAMS = dict(vol_window=60, trend_window=200, min_median_obs=252, confirm_bars=3)
+# 每日重置模式：一天只有 57–60 根 5 分 K，60／200 根的視窗不可能在當天有效，縮短到當天內可用
+RULE_PARAMS_DAILY = dict(vol_window=12, trend_window=24, min_median_obs=6, confirm_bars=3)
+HMM_PARAMS_DAILY = dict(burnin_days=20, refit_days=5, n_restarts=5, vol_window=12)
 VOL_REL_DAYS = 20
 
 FEATURES = ["adx_14", "di_diff_14", "ama_slope", "rsi", "rsi_minus_ma",
@@ -54,34 +57,96 @@ def hmm_features(bars):
     return out.reindex(bars.index)
 
 
-def base_features(bars, hmm=None):
-    """bars：s10_baseline.build() 的結果（含 st_line、st_trend、st_atr、flip_up、flip_dn）。"""
+def _day_logret(bars):
+    """當天內的對數報酬：第一根用 收盤 ÷ 開盤，不使用前一天的資料。"""
+    return gapless_logret(bars)
+
+
+def hmm_features_daily(bars):
+    """每日重置版 HMM：觀測值只用當天的 K 棒（報酬、當天內 12 根波動），filtered 機率的遞迴每天開盤
+    從起始機率重新開始；模型參數（平均、共變異、轉移矩陣）無法只用一天幾十根估計，
+    改成每 5 個交易日用「之前所有交易日」的當天觀測值重估（同參數估計的走動方式，不含當天及之後）。"""
+    p = HMM_PARAMS_DAILY
+    bpy = C.DAYS_PER_YEAR * bars_per_day(bars)
+    lr = _day_logret(bars)
+    vol = lr.groupby(bars["day"]).transform(lambda x: x.rolling(p["vol_window"]).std())
+    obs = pd.DataFrame({"ret": lr * 100, "vol": vol * 100 * np.sqrt(bpy)}, index=bars.index).dropna()
+    days = bars["day"].drop_duplicates().to_numpy()
+    obs_day = bars["day"].reindex(obs.index).to_numpy()
+    out = np.full((len(bars), 2), np.nan)
+    pos = pd.Series(np.arange(len(bars)), index=bars.index)
+    model = order = None
+    for k in range(p["burnin_days"], len(days), p["refit_days"]):
+        X_fit = obs[obs_day < days[k]].to_numpy(float)
+        model = rg.fit_hmm(X_fit, n_states=2, n_restarts=p["n_restarts"], seed=0)
+        order = rg.state_order(model, "variance")
+        for d in days[k:k + p["refit_days"]]:
+            od = obs[obs_day == d]
+            if len(od):
+                out[pos[od.index].to_numpy()] = rg.filtered_probs(model, od.to_numpy(float))[:, order]
+    res = pd.DataFrame(out, bars.index, ["p_state_0", "p_state_1"])
+    pr = np.clip(out, 1e-12, 1)
+    res["entropy"] = np.where(np.isnan(out[:, 0]), np.nan, -(pr * np.log(pr)).sum(axis=1))
+    return res
+
+
+def _ama_day(c, n=20):
+    return ind.ama(c) if len(c) > n + 1 else pd.Series(np.nan, index=c.index)
+
+
+def _regime_day(c, bpy):
+    if len(c) < 2:
+        return pd.Series(None, index=c.index, dtype=object)
+    return rg.rule_regime(c, bars_per_year=bpy, **RULE_PARAMS_DAILY)["regime"]
+
+
+def base_features(bars, hmm=None, mode="concat"):
+    """bars：s10_baseline.build() 的結果（含 st_line、st_trend、st_atr、flip_up、flip_dn）。
+    mode = concat：跨日串接；daily：每個交易日開盤重新計算（ADX、AMA、RSI、regime、HMM 都只用當天 K 棒）。"""
+    from s10_baseline import per_day
     h, l, c = bars["high"], bars["low"], bars["close"]
     f = pd.DataFrame(index=bars.index)
-    a = ind.adx(h, l, c, 14)
+    day = bars["day"]
+    if mode == "concat":
+        adx = lambda n: ind.adx(h, l, c, n)  # noqa: E731
+        am = ind.ama(c)
+        r = ind.rsi(c)
+        r_ma = r.rolling(9).mean()
+    else:
+        adx = lambda n: per_day(bars, lambda g: ind.adx(g["high"], g["low"], g["close"], n))  # noqa: E731
+        am = per_day(bars, lambda g: _ama_day(g["close"]))
+        r = per_day(bars, lambda g: ind.rsi(g["close"]))
+        r_ma = r.groupby(day).transform(lambda x: x.rolling(9).mean())
+    a = adx(14)
     f["adx_14"], f["di_diff_14"] = a["adx"], a["pdi"] - a["mdi"]
     for n in (10, 20):
-        a = ind.adx(h, l, c, n)
+        a = adx(n)
         f[f"adx_{n}"], f[f"di_diff_{n}"] = a["adx"], a["pdi"] - a["mdi"]
-    am = ind.ama(c)
-    f["ama_slope"] = am / am.shift(1) - 1
-    r = ind.rsi(c)
-    f["rsi"], f["rsi_minus_ma"] = r, r - r.rolling(9).mean()
+    prev_am = am.shift(1) if mode == "concat" else am.groupby(day).shift(1)
+    f["ama_slope"] = am / prev_am - 1
+    f["rsi"], f["rsi_minus_ma"] = r, r - r_ma
 
     bpd = bars_per_day(bars)
-    gl = np.exp(gapless_logret(bars).fillna(0).cumsum()) * c.iloc[0]
-    reg = rg.rule_regime(gl, bars_per_year=C.DAYS_PER_YEAR * bpd, **RULE_PARAMS)
+    if mode == "concat":
+        gl = np.exp(gapless_logret(bars).fillna(0).cumsum()) * c.iloc[0]
+        regime = rg.rule_regime(gl, bars_per_year=C.DAYS_PER_YEAR * bpd, **RULE_PARAMS)["regime"]
+    else:
+        regime = per_day(bars, lambda g: _regime_day(g["close"], C.DAYS_PER_YEAR * bpd))
     for name in ["calm_up", "volatile_up", "volatile_down", "calm_down"]:
-        f[f"rg_{name}"] = (reg["regime"] == name).astype(float).where(reg["regime"].notna())
+        f[f"rg_{name}"] = (regime == name).astype(float).where(regime.notna())
     if hmm is None:
-        hmm = hmm_features(bars)
+        hmm = hmm_features(bars) if mode == "concat" else hmm_features_daily(bars)
     f["hmm_p_high"], f["hmm_entropy"] = hmm["p_state_1"], hmm["entropy"]
 
     # Supertrend 狀態
     f["st_dist_atr"] = (c - bars["st_line"]) / bars["st_atr"]
     f["atr_pct"] = bars["st_atr"] / c
     pos = pd.Series(np.arange(len(bars)), index=bars.index, dtype=float)
-    last_dn = pos.where(bars["flip_dn"]).ffill()
+    if mode == "concat":
+        last_dn = pos.where(bars["flip_dn"]).ffill()
+    else:  # 當天內最近一次翻空；當天還沒翻空就從 Supertrend 第一根有效 K 棒起算
+        valid_from = pos.where(bars["st_trend"] != 0).groupby(day).transform("min")
+        last_dn = pos.where(bars["flip_dn"]).groupby(day).ffill().fillna(valid_from)
     f["prev_down_len"] = pos - last_dn  # 本次翻多那根距上一次翻空的 K 棒數（只在翻多列有意義）
     f["flips_today"] = bars.groupby("day")["flip_up"].cumsum() - bars["flip_up"].astype(int)
 
