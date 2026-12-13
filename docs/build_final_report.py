@@ -39,7 +39,7 @@ def P(t,style=B):
 
 def T(headers,rows,widths=None,size=8):
     sty=ParagraphStyle('c',parent=CELL,fontSize=size,leading=size+3)
-    data=[[Paragraph(escape(str(v)),HEAD) for v in headers]]+[[Paragraph(escape(str(v)),sty) for v in row] for row in rows]
+    data=[[Paragraph(escape(str(v)),HEAD) for v in headers]]+[[Paragraph(escape(str(v)).replace('\n','<br/>'),sty) for v in row] for row in rows]
     tab=Table(data,colWidths=widths,repeatRows=1,hAlign='LEFT')
     tab.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),colors.HexColor(NAVY)),('VALIGN',(0,0),(-1,-1),'TOP'),('BOTTOMPADDING',(0,0),(-1,-1),6),('TOPPADDING',(0,0),(-1,-1),6),('LEFTPADDING',(0,0),(-1,-1),6),('RIGHTPADDING',(0,0),(-1,-1),6),('ROWBACKGROUNDS',(0,1),(-1,-1),[colors.white,colors.HexColor('#EDF3F5')]),('LINEBELOW',(0,-1),(-1,-1),.5,colors.HexColor('#B4C3CA'))]))
     story.append(tab);story.append(Spacer(1,10));source.append('| '+' | '.join(headers)+' |\n'+'\n'.join('| '+' | '.join(map(str,row))+' |' for row in rows)+'\n')
@@ -59,6 +59,8 @@ def ci(a,b):return f'[{a:.2f}, {b:.2f}]'
 def load():
     global headline,daily,pred,panel,freeze,dsr,cost,coeff,allresults,rounds,summary
     headline=pd.read_csv(R/'headline.csv');daily=pd.read_csv(R/'daily_returns.csv',parse_dates=['date']);pred=pd.read_parquet(R/'predictions.parquet');panel=pd.read_parquet(ROOT/'data/processed/final_panel.parquet')
+    extra=ROOT/'reports/supplement_r2/daily_returns.csv'
+    if extra.exists():daily=pd.concat([daily,pd.read_csv(extra,parse_dates=['date'])],ignore_index=True)
     freeze=json.loads((R/'frozen.json').read_text());dsr=pd.read_csv(R/'dsr.csv');cost=pd.read_csv(R/'cost_sweep.csv');coeff=pd.read_csv(R/'final_coefficients.csv')
     folders={'1':'','2':'round2_c_only','3a':'round3a_exit_stack','3b':'round3b_exit_c_only','4':'round4_enet','5a':'round5a_ridge','5b':'round5b_lgbm','6a':'round6a_ridge_stop','6b':'round6b_lgbm_stop'}
     rounds={n:pd.read_csv(ROOT/'reports/windows'/folder/'results.csv').assign(round=n) for n,folder in folders.items()}
@@ -68,13 +70,15 @@ def load():
 
 def figures():
     cols={'5a':TEAL,'non_ml_basis':RED,'buy_hold':GREY};labels={'5a':'5a Ridge','non_ml_basis':'非 ML 價差','buy_hold':'0050 買進持有'}
+    plotcols=cols.copy()
+    if 'round2' in daily.strategy.unique():plotcols['round2']='#70619C';labels['round2']='第2輪（補充）'
     fig,ax=plt.subplots(figsize=(9,4.2))
-    for n,c in cols.items():
+    for n,c in plotcols.items():
         d=daily[daily.strategy==n].sort_values('date');ax.plot(d.date,np.cumprod(1+d.net_return),label=labels[n],color=c,lw=1.8)
-    ax.axvline(pd.Timestamp('2022-01-01'),color=NAVY,ls='--',lw=1);ax.text(pd.Timestamp('2022-02-01'),ax.get_ylim()[1]*.92,'最終期間開始',fontsize=9)
-    ax.set(ylabel='累積資產（起始 1）',title='扣成本權益曲線');ax.legend(loc='upper left',ncol=3,fontsize=9);fig.tight_layout();fig.savefig(FIG/'equity.png');plt.close(fig)
+    ax.axvline(pd.Timestamp('2022-01-01'),color=NAVY,ls='--',lw=1);ax.text(pd.Timestamp('2022-02-01'),ax.get_ylim()[1]*.75,'最終期間開始',fontsize=9)
+    ax.set(ylabel='累積資產（起始 1）',title='扣成本權益曲線');ax.legend(loc='upper left',ncol=len(plotcols),fontsize=8);fig.tight_layout();fig.savefig(FIG/'equity.png');plt.close(fig)
     fig,axes=plt.subplots(2,1,figsize=(9,5.1),sharex=True)
-    for n,c in cols.items():
+    for n,c in plotcols.items():
         d=daily[(daily.strategy==n)&(daily.period=='holdout')].set_index('date').net_return
         eq=(1+d).cumprod();dd=eq/eq.cummax().clip(lower=1)-1
         axes[0].plot(d.index,d.rolling(126).mean()/d.rolling(126).std()*np.sqrt(252),label=labels[n],color=c,lw=1.4)
@@ -98,7 +102,7 @@ def figures():
     axes[1].set(xticks=[.16,1.16],xticklabels=['毛 Sharpe','淨 Sharpe'],title='交易成本的影響');axes[1].legend(fontsize=8);fig.tight_layout();fig.savefig(FIG/'costs.png');plt.close(fig)
     fig,axes=plt.subplots(1,2,figsize=(9,3.2))
     for ax,h in zip(axes,sorted(coeff.horizon.unique())):
-        d=coeff[coeff.horizon==h].sort_values('coefficient');ax.barh(d.feature,d.coefficient,color=[TEAL if x>=0 else RED for x in d.coefficient]);ax.axvline(0,color=GREY,lw=.5);ax.set(title=f'{h} 日模型標準化係數',xlabel='每 1 個訓練期標準差的報酬變化');ax.tick_params(axis='y',labelsize=8)
+        d=coeff[coeff.horizon==h].sort_values('coefficient');ax.barh(d.feature,d.coefficient*10000,color=[TEAL if x>=0 else RED for x in d.coefficient]);ax.axvline(0,color=GREY,lw=.5);ax.set(title=f'{h} 日模型標準化係數',xlabel='每 1 個訓練期標準差的報酬變化（bps）');ax.tick_params(axis='y',labelsize=8);ax.xaxis.set_major_locator(plt.MaxNLocator(4))
     fig.tight_layout();fig.savefig(FIG/'coefficients.png');plt.close(fig)
     fig,ax=plt.subplots(figsize=(9,3.8))
     for i,(n,d) in enumerate(summary.groupby('round',sort=False)):
@@ -127,7 +131,7 @@ def report():
     rr=[]
     for i,start in w.WINDOWS:
         per=w.window_periods(dev.index,start)
-        rr.append([str(i)]+[f'{v[0]:%Y/%m/%d}\n{v[-1]:%Y/%m/%d}' for v in per.values()])
+        rr.append([str(i)]+[f'{v[0]:%Y/%m/%d}\n至 {v[-1]:%Y/%m/%d}' for v in per.values()])
     T(['視窗','訓練 60%','選參 20%','段內 20%'],rr,[40,156,157,157])
     P('三個視窗各自從頭建模與選參，視窗之間的訓練日可重疊，三段段內測試互不重疊。每輪先鎖定流程，再一次跑完三窗；但後續研究設計已看過先前段內結果，因此第 2 輪後不能視為完全獨立的確認測試。')
     T(['最終 5a','固定設定'],[['模型訓練',f'{freeze["train"][0]} 至 {freeze["train"][1]}'],['選參驗證',f'{freeze["validation"][0]} 至 {freeze["validation"][1]}'],['最後測試','2022-01-01 至 2026-11-30，依實際交易日'],['版本／再訓練','bdb0584／選參後不再訓練'],['內層折','5 個連續區塊，前後排除 y 天']],[100,410])
@@ -136,7 +140,7 @@ def report():
     page('3 資料來源與時點正確性')
     T(['資料','實際來源／最早可用時間'],[['0050、2330、加權日線','FinMind 轉載交易所，t−1 收盤後'],['台指期與選擇權','FinMind 轉載期交所，t−1 日盤行情'],['美元兌新台幣','臺灣銀行牌告即期買賣中價，嚴格早於 t'],['台積電營收／季報','FinMind 轉載公開資訊觀測站，公告期限後首交易日'],['加權指數盤中','證交所 MI_5MINS_INDEX，每日組 5 根小時／半小時收盤值'],['0050 除息／分割','除息參考價資料；分割依元大投信公告']],[135,375])
     P('價格來源保留未還原 OHLC 供成交與檔位計算；特徵、標籤與持有損益使用一致的還原 OHLC。不能把已還原價格再除以 4。2025/6/11–6/17 停止交易，6/18 恢復，沒有捏造停牌期間的 0050 成交價。為保持原特徵定義，復牌日沿用前次 0050 交易日對齊的落後特徵，未額外利用停牌期間新資訊。')
-    P('分割前價格乘 1/4，與歷次除息 after_price / before_price 因子累乘。還原使用精確 1/4；188.65 / 4 = 47.1625，官方交易參考價四捨五入為 47.16，兩者用途不同。測試確認既有 4,446 筆開發樣本的還原因子與舊版完全一致。')
+    P('分割前價格乘 1/4，與歷次除息 after_price / before_price 因子累乘。還原使用精確 1/4；188.65 / 4 = 47.1625，官方交易參考價四捨五入為 47.16，兩者用途不同。測試確認既有 4,446 筆開發樣本的還原因子與舊版完全一致。實際 6/10 與 6/18 原始收盤為 188.65 與 47.57；還原後跨停牌期間報酬約 +0.864%，已移除分割造成的約 −74.8% 假跌幅。')
     quality=pd.read_csv(R/'data_quality.csv');T(['品質檢查','本次輸出'],[['最終交易日數',str(int(ho.n))],['使用特徵缺值／非有限值',f'{quality.missing.sum()}／{quality.nonfinite.sum()}'],['原始資料與特徵檢查','唯一排序日期、完整截止日、停牌日期隔離'],['原始來源限制','FinMind 為第三方轉載；未取得逐筆歷史修正版本']],[180,330])
     risk('第三方資料修正、期貨換月及原始公布時間誤差都會影響真實可得資訊。歷史季報採法定期限仍不能恢復資料庫曾經的修正版本。')
 
@@ -178,7 +182,7 @@ def report():
     P('每日 08:30 以先前資訊計算訊號，空手且 s>B 則當天開盤買入全額；持有且 s<Q 則開盤全賣。每段從空手開始，期末收盤計價，不強制平倉。現金利率為零。0050 停牌期間沒有新決策或成交，跨停牌報酬在下一個交易日反映。')
     T(['項目','設定'],[['買賣手續費','每邊 0.1425%，全額'],['ETF 證交稅','只在賣出收 0.1%'],['滑價','買入開盤加 2 檔，賣出開盤減 2 檔'],['價格檔位','使用未還原價；50 元以下 0.01，以上 0.05'],['漲跌停','2015/6/1 前 ±7%，其後 ±10%；觸及無法成交則延後'],['風控','只做多／空手；無槓桿；不加入第 6 輪 ATR 停損'],['換手率','實際買賣動作數 × 252／交易日數，全額單邊名目換手']],[150,360])
     image('costs.png',240)
-    P(f'5a 最終毛 Sharpe {ho.gross_sharpe:.2f}，淨 Sharpe {ho.sharpe:.2f}。固定訊號另做 0／0.5／1／1.5／2／3 倍成本敏感度；損益兩平額外成本為每邊 {ho.break_even_extra_bps:.1f} bps，定義為在原成本上再加費直到期末資產回到 1，不代表能打敗被動基準。')
+    P(f'5a 最終毛 Sharpe {ho.gross_sharpe:.2f}，淨 Sharpe {ho.sharpe:.2f}。固定訊號另做 0／0.5／1／1.5／2／3 倍成本敏感度；損益兩平額外成本為每邊 {ho.break_even_extra_bps:.1f} bps，定義為在原成本上再加費直到期末資產回到 1，不代表能打敗被動基準。若原成本下已虧損，額外容許成本記為 0。')
     risk('開盤全部成交、固定兩檔滑價與忽略市場衝擊是簡化假設；日線 ATR 停損無法知道盤中成交順序，所以最後沒有靠該機制提高結果。')
 
     page('6.1 總表、信賴區間與搜尋校正')
@@ -194,9 +198,9 @@ def report():
       ['毛 Sharpe',num(val.gross_sharpe),num(ho.gross_sharpe),num(nm.gross_sharpe),num(bh.gross_sharpe)],
       ['額外損平 bps/邊',num(val.break_even_extra_bps),num(ho.break_even_extra_bps),num(nm.break_even_extra_bps),num(bh.break_even_extra_bps)],
       ['風險 overlay','無，持有或空手','無，持有或空手','相同','被動持有']],[100,102,103,103,102],7.5)
-    P('IC 為訊號對實際 ret_y−ret_1 的時序 Spearman 相關，以秩相關 influence function 的 Newey–West 長期變異數近似 95% 區間，帶寬至少 y−1。Sharpe 區間使用循環區塊 bootstrap，區塊 20 日、2,000 次、固定種子；它不是模型優於基準的配對顯著性檢定。')
+    P('Sharpe = 日報酬平均／標準差 × √252，無風險利率設零。IC 為訊號對實際 ret_y−ret_1 的時序 Spearman 相關，以秩相關 influence function 的 Newey–West 長期變異數近似 95% 區間，帶寬至少 y−1。Sharpe 區間使用循環區塊 bootstrap，區塊 20 日、2,000 次、固定種子；它不是模型優於基準的配對顯著性檢定。')
     d=dsr[dsr.period=='holdout'].iloc[0]
-    P(f'DSR 使用本研究線策略層 6,576 組搜尋（歷史 6,480＋最終 ML 72＋非 ML 24），以所有開發期候選 Sharpe 的離散程度估計搜尋門檻。最終 DSR={d.dsr:.3f}，對應預期最大年化 Sharpe 門檻 {d.expected_max_sharpe_annual:.2f}。內層模型超參數另外揭露，不能把這個 DSR 當成無條件的成功機率。')
+    P(f'DSR 使用本研究線策略層 6,576 組搜尋（歷史 6,480＋最終 ML 72＋非 ML 24），以所有開發期候選 Sharpe 的離散程度估計搜尋門檻。最終 DSR={d.dsr:.6f}，對應預期最大年化 Sharpe 門檻 {d.expected_max_sharpe_annual:.2f}。內層模型超參數另外揭露，不能把這個 DSR 當成無條件的成功機率。追加第二輪後的搜尋數與感度另列附錄F。')
     risk('候選高度相關、期間不同、內層與人工搜尋難以精確折算。DSR 與 bootstrap 都依賴模型假設，不能取代對開發期探索自由度的完整揭露。')
 
     page('7 最終結果與權益曲線')
@@ -217,17 +221,23 @@ def report():
     for (year,n),d in daily[daily.period=='holdout'].groupby([daily.date.dt.year,'strategy']):
         rr=d.net_return.to_numpy();annual.append(dict(year=year,strategy=n,total=np.prod(1+rr)-1))
     a=pd.DataFrame(annual).pivot(index='year',columns='strategy',values='total')
-    T(['年份','5a','非 ML 價差','0050 被動'],[[str(y),pct(r['5a']),pct(r['non_ml_basis']),pct(r['buy_hold'])] for y,r in a.iterrows()],[80,143,143,144])
+    if 'round2' in a.columns:
+        T(['年份','5a','第2輪（補充）','非 ML 價差','0050 被動'],[[str(y),pct(r['5a']),pct(r['round2']),pct(r['non_ml_basis']),pct(r['buy_hold'])] for y,r in a.iterrows()],[70,110,110,110,110])
+    else:
+        T(['年份','5a','非 ML 價差','0050 被動'],[[str(y),pct(r['5a']),pct(r['non_ml_basis']),pct(r['buy_hold'])] for y,r in a.iterrows()],[80,143,143,144])
     P('2026 年只到 11 月底。上表把實際連續持倉報酬依曆年分組，不在每年重新開倉；因此不能把年度列看成重新最佳化的策略。')
     T(['診斷層','應如何解讀'],[['訊號','看最終 IC 與 NW 區間，不能只看模型係數方向'],['部位','全額／零造成曝險不連續，多頭中空手會錯過上漲'],['交易','比較毛淨 Sharpe 與成本曲線，確認成本是否主要來源'],['風控','第 6 輪停損缺乏一致改善，最後維持 5a 規則'],['泛化','λ 上限、交易少與跨窗參數變動，表示可預測訊號弱']],[90,420])
     P(f'最終共買進 {int(ho.buys)} 次，持有比例 {ho.exposure:.1%}，漲跌停受阻 {int(ho.blocked)} 次。交易筆數少時，平均績效與損平成本都可能被少數長行情支配。')
+    P('主要落差集中在 2026 年：截至 11 月，5a 為 −21.9%，被動為 +50.7%；2025 年也只賺 6.3%，低於被動 36.9%。5a 最大回撤從 2026/7/3 的資產高點延伸至 11/20。持有約57%的時間，仍承受32%回撤，未換得明顯風險保護。毛 Sharpe 也僅0.33，因此成本不是主要且唯一的失敗來源。')
     risk('年度拆解是看到結果後的解釋，不能反推「只在好年份交易」的新規則。因果歸因仍需要額外預先設計。')
 
     page('7.3 結論、證據限制與一個下一步')
-    classification='衰退' if ho.ic>0 and ho.ic<val.ic else ('符號反轉' if ho.ic<0 else '排序能力保留')
-    P(f'結果診斷：{classification}。最終淨 Sharpe 與基準比較仍需配合信賴區間，不將單一比值視為顯著超額報酬的證明。訊號排序、持有比例與交易成本是三個不同的損益環節，報告分別呈現。')
+    classification=('符號反轉，最終 IC 區間全為負' if ho.ic_hi<0 else '排序點估計反轉，但 IC 區間仍包含零' if ho.ic<0 else '尚無定論，IC 區間包含零' if ho.ic_lo<=0<=ho.ic_hi else '訊號仍正但衰退' if ho.ic<val.ic else '訊號排序能力保留')
+    P(f'結果診斷：{classification}。驗證 IC 為正且區間排除零，最後轉為負點估計且區間含零，未支持保留期間的正預測力。5a 的總報酬與 Sharpe 都遠低於被動，回撤卻相近；本研究不能據此宣稱穩定的擇時超額價值。訊號衰退與部位落差比成本更能解釋失敗，成本仍進一步拖累。')
     P('最終 holdout 為事前保留的 2022–2026，未用於本研究線的模型選擇與參數調整。本次先在 bdb0584 凍結 5a，再下載該期間原始資料並執行一次。凍結後的操作與統計診斷修改均留下紀錄，沒有改動模型、門檻、交易規則或測試期間。')
     P('真正需要保留的限制是開發期：段內 holdout 已參與後續設計，5a 特徵篩選也使用過該期間。內層為 purged blocked CV，並非嚴格向前驗證；門檻與多次模型選擇仍有探索自由度。本稿因此把歷史六輪定位為探索，把本次固定 5a 單次測試作為保留期間的最終評估。')
+    if (ROOT/'reports/supplement_r2/COMPLETED.json').exists():
+        P('看到5a結果後追加的第二輪，最後總報酬33.3%、Sharpe0.44，比5a好，但回撤仍達32.8%，且IC約0；兩者均未追上被動基準。第二輪以同樣時間切分、訓練與驗證選參完成，完整補充結果見附錄F。')
     P('一個下一步：保留目前模型與交易規則，做自凍結日起的前瞻紙上交易，事先固定觀察期與成功標準，再累積真正新的決策資料。先以這個檢驗處理證據問題，不再利用本次最後測試重調模型。',SUB)
     P('交件前仍須補入組員資訊、本人期中提案與教師回饋對照，以及截止與上傳位置。本稿只使用可核對的資料與版本紀錄，不替缺少的文件編造內容。')
     risk('若研究者繼續依這段結果反覆調整，新的回測仍屬探索，不能再把同一期間當最終確認樣本。')
@@ -266,7 +276,7 @@ def report():
     P('期中原提案與教師回饋待研究者提供後，再將本頁與正文第1頁補成正式的期中到期末變更對照。完整版本與執行記錄保留於 repo。')
     risk('部分舊規格仍停在候選清單，實作已進一步簡化。應同時核對版本與程式，不能把後來選擇補寫成最初假說。')
     page('附錄 D 試驗帳本、版本與重現方式')
-    T(['項目','次數／檔案'],[['第1／第2輪','864／864'],['第3a／第3b輪','1,728／1,728'],['第4輪','432'],['第5a／5b輪合計','432'],['第6a／6b輪合計','432'],['歷史策略層','6,480'],['最終 5a／非 ML','72／24'],['本研究線策略搜尋合計','6,576'],['內層搜尋','Ridge 7 個 λ；Elastic Net 21 組；LightGBM 4 個樹數，各有5折，未等同獨立策略試驗']],[170,340])
+    T(['項目','次數／檔案'],[['第1／第2輪','864／864'],['第3a／第3b輪','1,728／1,728'],['第4輪','432'],['第5a／5b輪合計','432'],['第6a／6b輪合計','432'],['歷史策略層','6,480'],['最終 5a／非 ML','72／24'],['5a評估時搜尋合計','6,576'],['後續追加第二輪','288，累計6,864；詳附錄F'],['內層搜尋','Ridge 7 個 λ；Elastic Net 21 組；LightGBM 4 個樹數，各有5折，未等同獨立策略試驗']],[170,340])
     P('原始 repo：https://github.com/Pin177/ml4t-tw-midterm。工作分支 etf0050-final-report，凍結 commit bdb0584。此次未推送遠端；提交前須將本地分支與資料快照按實際權限備份。')
     P('setup.yaml / reports/final/frozen.json 保存最終設定；model.pkl 保存凍結模型。predictions.parquet、daily_returns.csv、trades.csv 保存一次評估的輸出；headline.csv、cost_sweep.csv、dsr.csv 與 figures 可由這些輸出核對。all_round_results.csv 及 historical_trial_ledger.csv 提供全輪明細。')
     P('根目錄 README 的期末段落列出資料重建、評估守門與報告重建指令。已完成的最後測試不可直接重跑 evaluate；報告重新排版只讀保存結果，不重新預測、不重新選參。')
@@ -276,6 +286,17 @@ def report():
     T(['來源','用途'],refs,[125,385])
     P('本稿以課程要求作架構，數字直接讀取 repo 結果表。參數、成本、時點、期間與報告算法均可在來源程式查核。沒有以網路上他人的策略績效替代本研究結果。')
     risk('教學要求的審核結果由老師決定，本稿公開限制不代表自動免除規範。')
+    extra=ROOT/'reports/supplement_r2'
+    if (extra/'COMPLETED.json').exists():
+        ec=json.loads((extra/'frozen.json').read_text());eh=pd.read_csv(extra/'headline.csv');eds=pd.read_csv(extra/'dsr_search_sensitivity.csv')
+        page('附錄 F 第二輪 C-only 的追加比較')
+        P('此比較由研究者在看到 5a 最後測試結果後追加，因此屬補充探索，不能追認為另一個事前選定的確認測試。時間規則與主實驗相同：2014/1/2–2019/12/30 訓練、2019/12/31–2021/12/30 選參，固定後才評估 2022–2026。')
+        es=ec['selected'];P(f'第二輪只用模型 C，12 個輸入；不做第5輪目標截尾。288 組驗證參數仍採扣成本 Sharpe 高原選擇。選得 x={int(es["x"])}, y={int(es["y"])}, k={int(es["k"])}, b={int(es["b"])}, q={int(es["q"])}。標準化、OOF門檻與正則化只用訓練；選參後不重訓。')
+        rv=eh[eh.period=='validation'].iloc[0];rh=eh[eh.period=='holdout'].iloc[0]
+        T(['指標','第2輪驗證','第2輪最後','5a最後','被動最後'],[['總報酬',pct(rv.total),pct(rh.total),pct(ho.total),pct(bh.total)],['Sharpe',num(rv.sharpe),num(rh.sharpe),num(ho.sharpe),num(bh.sharpe)],['Sharpe 95% CI',ci(rv.sharpe_lo,rv.sharpe_hi),ci(rh.sharpe_lo,rh.sharpe_hi),ci(ho.sharpe_lo,ho.sharpe_hi),ci(bh.sharpe_lo,bh.sharpe_hi)],['最大回撤',pct(rv.mdd),pct(rh.mdd),pct(ho.mdd),pct(bh.mdd)],['IC',f'{rv.ic:.3f}',f'{rh.ic:.5f}',f'{ho.ic:.3f}','不適用'],['IC 95% CI',ci(rv.ic_lo,rv.ic_hi),ci(rh.ic_lo,rh.ic_hi),ci(ho.ic_lo,ho.ic_hi),'不適用'],['買進／持有比',f'{int(rv.buys)}／{rv.exposure:.0%}',f'{int(rh.buys)}／{rh.exposure:.0%}',f'{int(ho.buys)}／{ho.exposure:.0%}','1／100%']],[100,102,103,103,102],7.5)
+        P(f'追加288組後，本線策略搜尋累計6,864組。附加搜尋校正感度：第二輪 DSR={eds[eds.strategy=="round2"].dsr.iloc[0]:.6f}，5a DSR={eds[eds.strategy=="5a"].dsr.iloc[0]:.6f}。主文5a的6,576次是原凍結時的搜尋數，原始輸出保留，不回寫成另一個實驗。')
+        q=json.loads((extra/'data_quality.json').read_text());P(f'最終期因特徵缺少而無新決策的天數：{q["missing_signal_days"]}。評估保留完整0050交易日；若缺訊號就不做新決策、維持既有部位並照日計價。原有段內結果未覆寫。')
+        risk('追加比較已知道5a的最後表現，任何事後挑較好模型的決定都需要未來新資料確認；不能將差異的點估計視為顯著優勝。')
     def footer(canvas,doc):
         canvas.setFont('CJK',8);canvas.setFillColor(colors.HexColor(GREY));canvas.drawString(42,25,'ML4T 期末報告初稿｜5a 單次 holdout，研究限制見第 14 頁');canvas.drawRightString(A4[0]-42,25,str(doc.page))
     SimpleDocTemplate(str(OUT/'0050_final_report_v1.pdf'),pagesize=A4,leftMargin=42,rightMargin=42,topMargin=38,bottomMargin=43,title='0050 機器學習交易研究：期末報告初稿',author='ML4T Research').build(story,onFirstPage=footer,onLaterPages=footer)

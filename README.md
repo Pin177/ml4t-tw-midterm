@@ -1,6 +1,6 @@
-# 0050 特徵篩選
+# 0050 機器學習交易研究與期末報告
 
-用台指選擇權、台指期、台積電基本面、匯率和波動率等 feature，預測 0050 的報酬與波動。目前在第一階段：逐一檢驗每個 feature 有沒有預測力，還沒有建立策略。
+本分支保留 0050 特徵篩選與第 1–6 輪完整實驗。期末主模型採第 5a 輪 Ridge，最後 holdout 依凍結規格單次執行；報告、簡報與重現方式見下方「期末報告版本」。
 
 規格、假說和判斷標準都寫在 [docs/feature_spec.md](docs/feature_spec.md)，在跑任何測試之前已經 commit 鎖定。
 
@@ -60,7 +60,7 @@ python -m venv .venv
 
 ### 資料與模型流程
 
-從 repo 根目錄使用 `requirements.txt` 的 Python 環境：
+從 repo 根目錄使用 Python 3.14 環境；`requirements-final.lock.txt` 記錄此版的確切套件版本，`reports/final/runtime_versions.json` 記錄執行環境：
 
 ```bash
 # 原有開發資料，均只下載至 2021-12-31
@@ -113,3 +113,18 @@ python docs/build_final_slides.py
 5a 先凍結，再下載與單次評估；助手撰稿時於凍結後查讀另一研究歷史，未據此調參。
 main 的研究成果不列為研究者的期中成果。段內 holdout 已參與後續設計與特徵篩選，
 仍屬探索性結果。詳見 `reports/final/evidence_scope.md`。
+
+### 第二輪補充比較
+
+使用者在看到5a最後結果後追加第二輪C-only。維持原定2014–2021的75/25訓練／選參切分，
+標準化與門檻只用訓練，主目標扣成本Sharpe高原，選參後不重訓。
+`reports/supplement_r2/frozen.json` 與1079748保存設定與模型；288組新增試驗使本線合計6,864組。
+其2022–2026結果屬事後追加的探索比較。一次預測與逐日回測結果保存在該目錄；
+係數報表的Pipeline介面修正僅讀保存結果完成，沒有重跑預測或回測。
+
+```bash
+# 新的補充版本才可prepare/evaluate；既有結果會由marker阻擋覆寫
+python stages/supplement_r2.py prepare
+python stages/supplement_r2.py fetch
+python stages/supplement_r2.py evaluate
+```

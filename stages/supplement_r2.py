@@ -68,7 +68,11 @@ def fetch():
 def panel_and_market():
     p=pd.read_parquet(ROOT/'data/processed/final_panel.parquet');dev=pd.read_parquet(ROOT/'data/processed/development_panel.parquet')
     raw,adj=f.adjusted_0050(end=END);cal=raw.index
-    load0=f.load;f.load=lambda name:load0(name,end=END)
+    load0=f.load
+    def option_load(name,end=END):
+        d=load0(name,end=end)
+        return d[d.date>='2021-11-01'].copy() if name in ['tx','txo'] else d
+    f.load=option_load
     try:
         ix=f.prices('px_taiex',end=END).close
         opt=f.option_features(ix.loc[ix.index>='2021-11-01']).reindex(cal)
@@ -110,12 +114,22 @@ def evaluate():
         daily.append(pd.DataFrame(dict(date=pdays,period=period,strategy='round2',net_return=r.to_numpy())))
         trades.extend(dict(period=period,date=pdays[e[0]],action=e[1]) for e in log)
     pd.DataFrame(rows).to_csv(OUT/'headline.csv',index=False);pd.concat(daily).to_csv(OUT/'daily_returns.csv',index=False);pd.DataFrame(trades).to_csv(OUT/'trades.csv',index=False)
+    finalize()
+
+
+def finalize():
+    # Resume report generation only from saved single-run returns/predictions.
+    if (OUT/'COMPLETED.json').exists():raise RuntimeError('Already finalized')
+    assert (OUT/'EVALUATION_STARTED.json').exists() and (OUT/'predictions.parquet').exists()
+    w.VARIANT='c_only';bundle=pickle.loads((OUT/'model.pkl').read_bytes());mdl=bundle['model']
+    rows=pd.read_csv(OUT/'headline.csv')
     co=[]
-    for h,vs in mdl.coefficients().items():
+    for h in (mdl.x,mdl.y):
+        vs=pd.Series(mdl.final[f'c_{h}'][-1].coef_,index=mdl.cols)
         for name,value in vs.items():co.append(dict(horizon=h,feature=name,coefficient=value))
     pd.DataFrame(co).to_csv(OUT/'coefficients.csv',index=False)
     orig=pd.read_csv(ROOT/'reports/final/headline.csv')
-    comp=pd.concat([orig,pd.DataFrame(rows)],ignore_index=True);comp.to_csv(OUT/'comparison.csv',index=False)
+    comp=pd.concat([orig,rows],ignore_index=True);comp.to_csv(OUT/'comparison.csv',index=False)
     # Search-accounting sensitivity after the added 288 development choices.
     old=pd.read_csv(ROOT/'reports/final/historical_trial_ledger.csv').test_sharpe
     final=pd.read_csv(ROOT/'reports/final/final_selection_trials.csv').test_sharpe
@@ -130,8 +144,8 @@ def evaluate():
         stats.append(dict(strategy=name,portfolio_trials=N,expected_max_sharpe_annual=hurdle*np.sqrt(252),dsr=norm.cdf((sr-hurdle)*np.sqrt(len(r)-1)/den)))
     pd.DataFrame(stats).to_csv(OUT/'dsr_search_sensitivity.csv',index=False)
     save_json(OUT/'COMPLETED.json',dict(completed_at=pd.Timestamp.now(tz='UTC').isoformat(),holdout_runs=1,status='exploratory_after_5a'))
-    print(pd.DataFrame(rows).to_string(index=False),flush=True)
+    print(rows.to_string(index=False),flush=True)
 
 
 if __name__=='__main__':
-    a=argparse.ArgumentParser();a.add_argument('phase',choices=['prepare','fetch','evaluate']);args=a.parse_args();{'prepare':prepare,'fetch':fetch,'evaluate':evaluate}[args.phase]()
+    a=argparse.ArgumentParser();a.add_argument('phase',choices=['prepare','fetch','evaluate','finalize']);args=a.parse_args();{'prepare':prepare,'fetch':fetch,'evaluate':evaluate,'finalize':finalize}[args.phase]()

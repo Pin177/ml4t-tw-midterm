@@ -14,9 +14,9 @@ assert (R/'COMPLETED.json').exists(), 'Do not package an unfinished holdout'
 files=[]
 for directory in ['output/pdf','output/slides','reports','docs','stages','tests']:
     for p in (ROOT/directory).rglob('*'):
-        if p.is_file() and 'midterm_source' not in p.parts and '__pycache__' not in p.parts and p.suffix not in {'.pyc','.zip'}:
+        if p.is_file() and p.name!='deliverable_sha256.json' and 'midterm_source' not in p.parts and '__pycache__' not in p.parts and p.suffix not in {'.pyc','.zip'}:
             files.append(p)
-for name in ['README.md','requirements.txt','setup.yaml','data/fetch_features.py','data/fetch_intraday.py','data/processed/final_panel.parquet']:
+for name in ['README.md','requirements.txt','requirements-final.lock.txt','setup.yaml','data/fetch_features.py','data/fetch_intraday.py','data/processed/final_panel.parquet','data/processed/0050_adjusted.parquet']:
     files.append(ROOT/name)
 manifest={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(set(files))}
 (R/'deliverable_sha256.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2))

@@ -57,6 +57,10 @@ def n(x):return f'{x:.2f}'
 def author():
     global headline,daily,freeze
     headline=pd.read_csv(R/'headline.csv');daily=pd.read_csv(R/'daily_returns.csv',parse_dates=['date']);freeze=json.loads((R/'frozen.json').read_text())
+    r2path=ROOT/'reports/supplement_r2';h2=None
+    if (r2path/'COMPLETED.json').exists():
+        h2=pd.read_csv(r2path/'headline.csv').query("period=='holdout'").iloc[0]
+        daily=pd.concat([daily,pd.read_csv(r2path/'daily_returns.csv',parse_dates=['date'])],ignore_index=True)
     v=headline[(headline.period=='validation')&(headline.strategy=='5a')].iloc[0]
     h=headline[(headline.period=='holdout')&(headline.strategy=='5a')].iloc[0]
     b=headline[(headline.period=='holdout')&(headline.strategy=='buy_hold')].iloc[0]
@@ -70,7 +74,7 @@ def author():
 
     s=new('從 0050 初始特徵規劃到雙天期擇時','研究標的與保留期間固定，依開發結果逐輪修改模型')
     table(s,57,184,1165,['項目','0050 初版','最終 5a'],[['標的／頻率','0050，每日','不變'],['機制／特徵','價差、基本面、匯率、波動等候選','價差、匯率與 AMA 趨勢'],['決策／成交','08:30 決策，當日開盤','不變，完整計入成本'],['篩選／模型','先檢查單一特徵，架構待定','六輪比較後選雙天期 Ridge']],[160,490,515],68,25)
-    text(s,60,505,1150,100,'假說：前一日的定價壓力與資金流向代理，\n可能提供 0050 較後段報酬的排序資訊',27,color=TEAL)
+    text(s,60,550,1150,100,'假說：前一日的定價壓力與資金流向代理，\n可能提供 0050 較後段報酬的排序資訊',27,color=TEAL)
     note(s,'0:30–1:15。這條branch最初就以0050日線為研究標的。機制假說是期現貨價差反映短期定價壓力，匯率代理資金流向，再與價格趨勢整合。這只是待驗假說，不能把相關當成因果。本人期中原提案與老師回饋原文尚未提供，先以0050初版規格交代變更，來源：docs/feature_spec.md。')
 
     s=new('三個開發視窗與一次固定模型評估','模型訓練、選參與報告期間依時間分開')
@@ -85,12 +89,12 @@ def author():
 
     s=new('第 1–3 輪：堆疊與出場時機未穩定加分','每輪都保留結果，不把試過的失敗版本刪掉')
     table(s,57,183,1165,['輪次','做了什麼、為什麼','結果'],[['1','方向 A＋波動 B＋整合 C','A 弱，B 能預測波動，C 增益不穩'],['2','C 直接吃特徵，檢查堆疊增益','一窗改善、兩窗變差'],['3a','堆疊模型加入預測今日強則收盤賣','觸發少，無穩定改善'],['3b','直接 C 加相同出場規則','貢獻小，參數搜尋增加']],[95,575,495],76,23)
-    text(s,60,532,1140,65,'前三階段累計 5,184 組策略參數試驗',27,color=TEAL)
+    text(s,60,590,1140,65,'前三階段累計 5,184 組策略參數試驗',27,color=TEAL)
     note(s,'2:45–3:35。第一輪先分方向與波動再整合，但方向A幾乎接近隨機，波動B主要抓持續性。第二輪拿掉A/B額外輸入，只保留直接C，結果沒有全面提升。第三輪想在賣出訊號出現但今天仍可能上漲時改收盤賣，固定參數拆解貢獻約負0.5到正2.9個百分點，多數視窗不觸發。來源：各輪summary.md。')
 
-    s=new('第 4–6 輪：保留簡單 Ridge，放棄 ATR 停損','分開天期輸入後表現較均衡，新增停損未改善固定參數結果')
+    s=new('第 4–6 輪：簡化模型與 ATR 停損','分開天期輸入後表現較均衡，新增停損未改善固定參數結果')
     table(s,57,180,1165,['版本','修改目的','觀察'],[['4 Elastic Net','22 特徵，以稀疏正則化篩選','11／36 模型歸零，第三窗回撤 −25.1%'],['5a Ridge','分開輸入，截尾目標，保留線性模型','跨窗較均衡、解釋直接'],['5b LightGBM','同規格檢查非線性是否加分','最好表現集中第三窗'],['6a／6b','加 1.5 × 5 日 ATR 停損','固定原參數時，六組段內報酬全降']],[210,430,525],76,23)
-    text(s,60,536,1140,64,'第 6 輪的亮點包含重新選參效果，不能全部歸功於停損',24,color=RED)
+    text(s,60,585,1140,64,'第 6 輪的亮點包含重新選參效果，不能全部歸功於停損',24,color=RED)
     note(s,'3:35–4:25。第四輪有長天期模型歸零，訊號退化成短期預測負號，第三窗IC也反轉。第五輪將兩種天期輸入分開並截尾目標，Ridge較均衡。第六輪重新最佳化後某些結果變好，但固定第五輪參數只加停損，六組報酬都下降，因此最後不採停損。來源：round4_enet/summary.md、round5_summary.md、round6_summary.md與stop_attribution.csv。')
 
     s=new('全部版本並列，5a 的最差視窗較好','段內 Sharpe 已扣成本；這是探索性選版，不是顯著優勝證明')
@@ -103,18 +107,21 @@ def author():
     note(s,'4:25–5:20。逐列交代：第1輪0.76、0.95、1.77；第2輪第一窗退到0.18；3a全面弱；3b部分改善；第4輪第三窗有風險；5a為0.91、1.21、2.09；5b第三窗2.46最高但前兩窗弱；6a明顯變弱；6b亮點仍集中第三窗。最終選5a看重最差窗與簡單解釋，不以單窗最高點決定。被動三窗均高，5a並未在這三窗的Sharpe勝過被動。完整兩種目標、單點最佳、所有報酬與參數在報告附錄A。')
 
     s=new('5a 的最終參數在讀取最後結果前固定','凍結 commit bdb0584，選參後不再重訓')
-    table(s,57,184,1165,['項目','凍結值'],[['訓練／選參','2014/1/2–2019/12/30／2019/12/31–2021/12/30'],['預測天期／Ridge λ','1 日與 10 日／兩者都是 1000'],['買入／賣出分位','60／20，來自訓練 OOF 訊號'],['交易與風控','全額或空手，開盤成交，不加停損'],['非 ML 基準','負價差訊號，獨立以相同驗證高原選 90／20'],['搜尋帳本','歷史 6,480＋最終 ML 72＋非 ML 24＝6,576']],[260,905],65,24)
+    table(s,57,184,1165,['項目','凍結值'],[['訓練／選參','2014/1/2–2019/12/30／2019/12/31–2021/12/30'],['預測天期／Ridge λ','1 日與 10 日／兩者都是 1000'],['買入／賣出分位','60／20，來自訓練 OOF 訊號'],['交易與風控','全額或空手，開盤成交，不加停損'],['非 ML 基準','負價差訊號，獨立以相同驗證高原選 90／20'],['搜尋帳本','5a 凍結時6,576；追加第二輪288後，累計6,864']],[260,905],65,24)
     note(s,'5:20–6:05。最終訓練與門檻不是直接拿第三窗最漂亮的參數。重新依預定2014到2021的訓練選參分段，選出y10、b60、q20。λ都選到1000上限，顯示訊號弱、需強收縮。非ML負價差基準用同樣交易成本與門檻高原程序。內層模型超參數另外揭露，不把策略參數試驗數等同完全獨立次數。來源：setup.yaml、frozen.json、final_selection_trials.csv。')
 
     s=new('最後測試與基準使用相同成交與成本','Sharpe 區間使用 20 日區塊 bootstrap，IC 區間採 Newey–West')
-    table(s,57,177,1165,['指標','5a 驗證','5a 最後','非 ML 最後','被動最後'],[['總報酬',pct(v.total),pct(h.total),pct(nm.total),pct(b.total)],['淨 Sharpe',n(v.sharpe),n(h.sharpe),n(nm.sharpe),n(b.sharpe)],['Sharpe 95% CI',f'[{v.sharpe_lo:.2f}, {v.sharpe_hi:.2f}]',f'[{h.sharpe_lo:.2f}, {h.sharpe_hi:.2f}]',f'[{nm.sharpe_lo:.2f}, {nm.sharpe_hi:.2f}]',f'[{b.sharpe_lo:.2f}, {b.sharpe_hi:.2f}]'],['最大回撤',pct(v.mdd),pct(h.mdd),pct(nm.mdd),pct(b.mdd)],['訊號 IC',f'{v.ic:.3f}',f'{h.ic:.3f}',f'{nm.ic:.3f}','不適用'],['持有比例',pct(v.exposure),pct(h.exposure),pct(nm.exposure),'100%']],[200,240,240,245,240],58,22)
+    if h2 is not None:
+        table(s,57,177,1165,['指標','5a 驗證','5a 最後','第2輪補充','非 ML 最後','被動最後'],[['總報酬',pct(v.total),pct(h.total),pct(h2.total),pct(nm.total),pct(b.total)],['淨 Sharpe',n(v.sharpe),n(h.sharpe),n(h2.sharpe),n(nm.sharpe),n(b.sharpe)],['Sharpe 95% CI',f'[{v.sharpe_lo:.2f}, {v.sharpe_hi:.2f}]',f'[{h.sharpe_lo:.2f}, {h.sharpe_hi:.2f}]',f'[{h2.sharpe_lo:.2f}, {h2.sharpe_hi:.2f}]',f'[{nm.sharpe_lo:.2f}, {nm.sharpe_hi:.2f}]',f'[{b.sharpe_lo:.2f}, {b.sharpe_hi:.2f}]'],['最大回撤',pct(v.mdd),pct(h.mdd),pct(h2.mdd),pct(nm.mdd),pct(b.mdd)],['訊號 IC',f'{v.ic:.3f}',f'{h.ic:.3f}',f'{h2.ic:.5f}',f'{nm.ic:.3f}','不適用'],['持有比例',pct(v.exposure),pct(h.exposure),pct(h2.exposure),pct(nm.exposure),'100%']],[195,190,190,190,200,200],58,20)
+    else:
+        table(s,57,177,1165,['指標','5a 驗證','5a 最後','非 ML 最後','被動最後'],[['總報酬',pct(v.total),pct(h.total),pct(nm.total),pct(b.total)],['淨 Sharpe',n(v.sharpe),n(h.sharpe),n(nm.sharpe),n(b.sharpe)],['Sharpe 95% CI',f'[{v.sharpe_lo:.2f}, {v.sharpe_hi:.2f}]',f'[{h.sharpe_lo:.2f}, {h.sharpe_hi:.2f}]',f'[{nm.sharpe_lo:.2f}, {nm.sharpe_hi:.2f}]',f'[{b.sharpe_lo:.2f}, {b.sharpe_hi:.2f}]'],['最大回撤',pct(v.mdd),pct(h.mdd),pct(nm.mdd),pct(b.mdd)],['訊號 IC',f'{v.ic:.3f}',f'{h.ic:.3f}',f'{nm.ic:.3f}','不適用'],['持有比例',pct(v.exposure),pct(h.exposure),pct(nm.exposure),'100%']],[200,240,240,245,240],58,22)
     text(s,60,586,1140,48,f'5a 最後毛／淨 Sharpe：{h.gross_sharpe:.2f}／{h.sharpe:.2f}，額外損平成本 {h.break_even_extra_bps:.1f} bps／邊',22,color=TEAL)
-    note(s,'6:05–7:00。從完整表讀出驗證與最後期間的變化，並跟非ML及被動比較。報酬和Sharpe看同一期間同一成交規則。95%區間有多寬也必須一起講，不宣稱點估計差就是顯著。損平成本是原成本之外再加的每邊費用，使總報酬回零，不是打敗0050的成本。來源：headline.csv、cost_sweep.csv。')
+    note(s,'6:05–7:00。從完整表讀出驗證與最後期間的變化，並跟非ML及被動比較。報酬和Sharpe看同一期間同一成交規則。95%區間有多寬也必須一起講，不宣稱點估計差就是顯著。第二輪是在看到5a後追加，屬補充探索；切分和成交成本相同。損平成本是原成本之外再加的每邊費用，使總報酬回零，不是打敗0050的成本。來源：headline.csv、cost_sweep.csv。')
 
     s=new('權益曲線呈現整段結果','2022 年開始為最後期間，兩期各自從空手起算')
     d=daily.pivot(index='date',columns='strategy',values='net_return').sort_index();eq=(1+d).cumprod().resample('ME').last()
     cats=eq.index.strftime('%Y-%m').tolist()
-    chart(s,60,178,1155,435,cats,[dict(name=label,values=eq[nm0].tolist(),color=c) for nm0,label,c in [('5a','5a Ridge',TEAL),('non_ml_basis','非 ML 價差',RED),('buy_hold','0050 被動',GREY)]],ytitle='資產起始值 1')
+    chart(s,60,178,1155,435,cats,[dict(name=label,values=eq[nm0].tolist(),color=c) for nm0,label,c in ([('5a','5a Ridge',TEAL),('non_ml_basis','非 ML 價差',RED),('buy_hold','0050 被動',GREY)]+([('round2','第2輪補充','70619C')] if h2 is not None else []))],ytitle='資產起始值 1')
     text(s,70,615,1130,35,'月末截點顯示，完整日報酬與逐筆動作保留於結果檔',19,color=GREY)
     note(s,'7:00–7:50。這是全部期間，不只挑最好的一年。圖用每月最後交易日資產值，報告提供每日圖。2022年前為選參驗證，2022年後是固定模型的最後評估。可直接在圖上指認主要上漲、落後與回撤區間。兩期銜接僅供展示，期間邊界會依規格空手重新開始。來源：daily_returns.csv。')
 
@@ -123,15 +130,17 @@ def author():
     rolling=(hold.rolling(126).mean()/hold.rolling(126).std()*np.sqrt(252)).resample('ME').last().dropna()
     eq0=(1+hold).cumprod();dd=(eq0/eq0.cummax().clip(lower=1)-1).resample('ME').min()
     chart(s,60,180,560,420,rolling.index.strftime('%Y-%m'),[dict(name='5a 126日 Sharpe',values=rolling['5a'].tolist(),color=TEAL)],ytitle='Sharpe')
-    chart(s,650,180,560,420,dd.index.strftime('%Y-%m'),[dict(name=label,values=dd[nm0].tolist(),color=c) for nm0,label,c in [('5a','5a 回撤',TEAL),('buy_hold','被動回撤',GREY)]],ytitle='回撤',percent=True)
+    chart(s,650,180,560,420,dd.index.strftime('%Y-%m'),[dict(name=label,values=dd[nm0].tolist(),color=c) for nm0,label,c in ([('5a','5a 回撤',TEAL),('buy_hold','被動回撤',GREY)]+([('round2','第2輪回撤','70619C')] if h2 is not None else []))],ytitle='回撤',percent=True)
     note(s,'7:50–8:40。總Sharpe可能掩蓋狀態依賴。左圖看126日滾動Sharpe，右圖看月內最低回撤截點，報告另有每日回撤與滾動IC。這些窗口高度重疊，不能當成很多個獨立證據。不能看到哪段好，就事後設計只交易那段的新規則。來源：daily_returns.csv，公式見report builder。')
 
     s=new('結論必須連同證據限制一起報告','一個下一步：固定規則，從現在開始累積前瞻紙上交易')
     ds=pd.read_csv(R/'dsr.csv');ds=ds[ds.period=='holdout'].iloc[0]
-    text(s,60,191,1140,100,f'最後 IC {h.ic:.3f}，Newey–West 95% CI [{h.ic_lo:.3f}, {h.ic_hi:.3f}]\n5a 淨 Sharpe {h.sharpe:.2f}，被動 {b.sharpe:.2f}，搜尋校正 DSR {ds.dsr:.3f}',28,color=TEAL)
-    text(s,60,323,1140,170,'段內資料已參與後續設計與特徵篩選\n內層採區塊交叉驗證，非嚴格單向 walk-forward\n最終保留期間固定 5a 單次測試，完整呈現結果',27,color=RED)
-    text(s,60,529,1130,82,'保留目前模型與規則，事先固定觀察期與成功標準\n不再用這次結果反覆調整，再叫它最終測試',26)
-    note(s,'8:40–10:00。說明訊號是保留、衰退或反轉，以IC和區間為據，再看交易部位與成本讓價值在哪裡流失。DSR依6576個策略層候選估計，但候選相關、內層搜尋及人工設計選擇不能精確折成獨立試驗。最終holdout依事前規格與凍結執行紀錄定義，段內研究探索與內層驗證限制則照實保留。下一步只提出前瞻紙上交易，規則固定，不回頭再調這段。Q&A：為何Ridge？跨窗均衡、簡單；為何無停損？固定參數六組報酬全降；為何未用真walk-forward？忠實保留5a設計並揭露，不在結果後換規格。')
+    text(s,60,191,1140,100,f'最後 IC {h.ic:.3f}，Newey–West 95% CI [{h.ic_lo:.3f}, {h.ic_hi:.3f}]\n5a 淨 Sharpe {h.sharpe:.2f}，被動 {b.sharpe:.2f}，搜尋校正 DSR {ds.dsr:.6f}',28,color=TEAL)
+    text(s,60,323,1140,170,'驗證排序能力未能延續到最後期間\n2026 年 5a −21.9%，被動 +50.7%\n毛 Sharpe 僅0.33，成本無法單獨解釋落差',27,color=RED)
+    if h2 is not None:
+        text(s,60,484,1140,37,f'追加第2輪：總報酬 {h2.total:.1%}，Sharpe {h2.sharpe:.2f}，回撤 {h2.mdd:.1%}',23,color='70619C')
+    text(s,60,529,1130,82,'保留目前模型與規則，開始前瞻紙上交易\n事前固定觀察期與成功標準，再用新資料檢驗',26)
+    note(s,'8:40–10:00。最終IC從0.343轉成負0.113，區間仍包含零，不能證明最後有正預測力。淨Sharpe0.16、回撤32%，遠遜被動的Sharpe1.07而回撤相近。2026年5a虧21.9%，被動賺50.7%，是最大差距來源。毛Sharpe也只有0.33，因此不能把失敗都歸咎成本。DSR依6576個策略層候選估計，但候選相關、內層搜尋及人工設計選擇不能精確折成獨立試驗。最終holdout依事前規格與凍結執行紀錄定義，段內研究探索與內層驗證限制則照實保留。下一步只提出前瞻紙上交易，規則固定，不回頭再調這段。Q&A：為何Ridge？跨窗均衡、簡單；為何無停損？固定參數六組報酬全降；為何未用真walk-forward？忠實保留5a設計並揭露，不在結果後換規格。')
     (OUT/'speaker_notes.md').write_text('# 10 分鐘講稿與 Q&A\n\n'+'\n\n'.join(f'## {i+1}. {s["title"]}\n\n{s["notes"]}' for i,s in enumerate(S)))
     (R/'slide_data.json').write_text(json.dumps(S,ensure_ascii=False,default=lambda x:float(x)))
 
