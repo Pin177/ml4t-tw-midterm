@@ -1,92 +1,83 @@
-# Trading setup contract (ML4T Ch. 6). Written before any backtest or return was computed.
-setup_version: v1
-strategy: tw_momentum_flow_revenue
-
-hypothesis:
-  mechanism: >
-    Taiwanese investors underreact to firm-specific news, so 6-12 month winners keep
-    outperforming for about one month. The drift is stronger when foreign and investment-trust
-    institutions accumulate the stock and when monthly revenue accelerates.
-  sources_of_edge: [informational_advantage, flow_predictability]
-  falsification:
-    - walk-forward IC 95% CI includes zero
-    - a 5-21 trading-day timing placebo does not kill the IC
-    - net Sharpe after Taiwan costs is below the 12-1 momentum baseline
-
-universe:
-  markets: [TWSE, TPEx]
-  security_type: common stock (4-digit code starting 1-9)
-  min_listed_trading_days: 252
-  min_price_ntd: 10
-  min_median_value_63d_ntd: 50000000
-  exclude: [disposition stocks on decision date, TPEx managed stocks]
-  keep_delisted_history: true
-
-decision_schedule:
-  snapshot: last trading day of month, after 15:00 Asia/Taipei
-  execution: next trading day open
-  holding: until next rebalance
-
-admissible_information:
-  prices_volume: available same day 15:00
-  institutional_flows: available same day after close
-  monthly_revenue: 10th of following month + 1 trading day (statutory deadline; actual filing time not available)
-  disposition_status: announcement date
-
-label:
-  type: continuous forward return
-  definition: adjusted Open(t+22) / Open(t+1) - 1
-  horizon_trading_days: 21
-
-score_to_trade:
-  side: long_only
-  entry: model rank in top 10%
-  hold_buffer: keep holding while rank stays in top 20%
-  exit: rank leaves top 20% or stock loses eligibility
-  weighting: equal
-  no_trade: no new positions when fewer than 100 eligible names
-  unfillable_buy: skip for the month, redistribute cash pro rata
-  unfillable_sell: carry to the next fillable open
-
-constraints:
-  leverage: 1.0
-  shorting: false
-  max_weight_per_name: 0.05
-  max_weight_per_sector: 0.40
-
-cost_model:
-  class: per-leg bps by instrument rule
-  commission_bps_each_side: 14.25
-  sell_tax_bps: 30
-  half_spread_bps_by_median_value_63d: {above_500m: 5, 100m_to_500m: 10, below_100m: 20}
-  sweep_multiples: [0, 1, 2, 3, 4]
-
-evaluation_protocol:
-  feature_data_start: 2011-01-01
-  training_start: 2012-06-01    # first month with institutional flow data
-  validation_start: 2018-01-01
-  validation_end: 2024-10-31
-  training_window: expanding, minimum 5 years
-  step: 12 months
-  retrain_cadence: annual
-  label_horizon_trading_days: 21
-  purge_trading_days: 21
-  embargo_trading_days: 0       # training never follows validation
-  longest_feature_lookback_trading_days: 252
-  hyperparameter_tuning: nested (last 12 months of each training window, purged)
-
-holdout:
-  start: 2024-11-01
-  end: 2026-10-31
-  sealed_on: 2026-11-05
-  touches_allowed: 1
-  confirmatory_test: holdout IC Newey-West 95% CI lower bound > 0 AND net Sharpe >= momentum baseline net Sharpe
-
-risk:
-  overlay: volatility target 15% annualized, 63-day realized, t-1 data, exposure capped at 100%
-  drawdown_ladder: {0.05: watch, 0.10: halve, 0.15: halt_new_positions, 0.20: unwind}
-  stress_episodes: [2020-03, 2022, 2024-08]
-  stress_spread_multiple: 3
-
-benchmarks: [momentum_12_1_rule, etf_0050, equal_weight_universe]
-seed: 42
+{
+  "version": "final-5a-v1",
+  "variant": "r5_ridge",
+  "selected": {
+    "x": 1.0,
+    "y": 10.0,
+    "k": 1.0,
+    "b": 60.0,
+    "q": 20.0,
+    "u": 100.0,
+    "test_sharpe": 1.5886191978016662,
+    "test_excess": 0.08986330879067195,
+    "test_total": 0.6823682817255228,
+    "buys": 13.0,
+    "blocked": 0.0,
+    "exposure": 0.6755102040816326,
+    "close_sells": 0.0,
+    "plateau": 1.4249000882084222,
+    "nb_min": 1.2916172844480256,
+    "nb_std": 0.10340024801838131,
+    "n_nb": 4.0
+  },
+  "B": 0.0052955499603237095,
+  "Q": 0.003271874267904463,
+  "lambdas": {
+    "C1": 1000,
+    "C10": 1000
+  },
+  "baseline": {
+    "b": 90.0,
+    "q": 20.0,
+    "B": 0.007731426441669504,
+    "Q": -0.00022876438920175755,
+    "test_sharpe": 1.3661055311079524,
+    "buys": 8.0,
+    "blocked": 0.0,
+    "exposure": 0.373469387755102,
+    "close_sells": 0.0,
+    "plateau": 1.2769347031487805
+  },
+  "train": [
+    "2014-01-02",
+    "2019-12-30"
+  ],
+  "validation": [
+    "2019-12-31",
+    "2021-12-30"
+  ],
+  "holdout": [
+    "2022-01-01",
+    "2026-11-30"
+  ],
+  "train_fraction": 0.75,
+  "refit_after_selection": false,
+  "rule": "full/zero long; signal=C_y-C_1; buy s>B, sell s<Q at next open; no stop",
+  "cost": {
+    "commission": 0.001425,
+    "sell_tax": 0.001,
+    "slippage_ticks": 2
+  },
+  "inference": {
+    "ic": "Spearman with Newey-West influence-function 95% CI, lag=max(horizon-1,automatic)",
+    "sharpe_ci": "circular block bootstrap 20 trading days, 2000 replicates",
+    "cost_sweep_multipliers": [
+      0,
+      0.5,
+      1,
+      1.5,
+      2,
+      3
+    ],
+    "break_even": "additional one-way proportional fill fee over configured costs, fixed signal",
+    "search_counts": {
+      "historical_portfolio_trials": 6480,
+      "final_ml": 72,
+      "final_baseline": 24,
+      "total_portfolio_trials": 6576
+    },
+    "dsr": "all logged development portfolio-trial daily Sharpe dispersion, N=6576; includes correlated and repeated periods; inner model choices disclosed separately"
+  },
+  "risk_overlay": "none; long-only full/zero; daily return risk metrics",
+  "model_sha256": "3b84abf5545a122c2685424680d306f8bf8730efa9be3cd6a829ee11d10933f1"
+}

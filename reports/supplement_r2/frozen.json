@@ -1,0 +1,69 @@
+{
+  "version": "supplement-r2-v1",
+  "status": "exploratory_after_5a_results",
+  "requested_after": "reports/final/COMPLETED.json",
+  "selected": {
+    "x": 1.0,
+    "y": 10.0,
+    "k": 1.0,
+    "b": 60.0,
+    "q": 20.0,
+    "u": 100.0,
+    "B": 0.0052669194391354,
+    "Q": 0.002810079707990949,
+    "test_sharpe": 1.783755965003825,
+    "test_excess": -0.012750201034866793,
+    "test_total": 0.579754771899984,
+    "buys": 12.0,
+    "blocked": 0.0,
+    "exposure": 0.5,
+    "close_sells": 0.0,
+    "plateau": 1.6033046706765843,
+    "nb_min": 1.2269714819681146,
+    "nb_std": 0.26574524602299665,
+    "n_nb": 6.0
+  },
+  "B": 0.0052669194391354,
+  "Q": 0.002810079707990949,
+  "lambdas": {
+    "A1": 1000,
+    "B1": 0.001,
+    "A10": 1000,
+    "B10": 0.001,
+    "C1": 1000,
+    "C10": 1000
+  },
+  "features": [
+    "tx_basis",
+    "iv30",
+    "rv20",
+    "vrp",
+    "usdtwd_chg_1",
+    "usdtwd_chg_5",
+    "usdtwd_chg_20",
+    "usdtwd_ama_slope_1",
+    "usdtwd_er",
+    "etf0050_ama_slope_1",
+    "etf0050_er",
+    "tsmc_rev_accel"
+  ],
+  "train": [
+    "2014-01-02",
+    "2019-12-30"
+  ],
+  "validation": [
+    "2019-12-31",
+    "2021-12-30"
+  ],
+  "holdout": [
+    "2022-01-01",
+    "2026-11-30"
+  ],
+  "refit_after_selection": false,
+  "objective": "test_sharpe parameter plateau",
+  "portfolio_trials": 288,
+  "total_study_portfolio_trials": 6864,
+  "unchanged": "original round 2: C-only, 12 features, no target winsorization, x in 1/2, y in 5/10/20, k in 1/5, same cost/open fills, no stop",
+  "missing_signal_policy": "keep full market calendar; no new decision on missing features, retain position and mark daily returns",
+  "model_sha256": "01d44010b1fc3d5d7748b4c511f346696eb2a604097cf435ad1c0b2555da867e"
+}

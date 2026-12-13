@@ -1,0 +1,7 @@
+# 第二輪補充比較紀錄
+
+使用者在5a結果公布後要求第二輪，並重申依原定時間切分。模型與選參以相同2014–2021訓練／驗證區間完成，1079748保存規格與模型，再下載追加特徵資料。
+
+第一次資料準備發現load介面缺少end參數，發生在EVALUATION_STARTED marker與任何模型預測之前；修正函式簽名，沒有變更模型、資料定義、選參或交易規則。
+
+第二輪已完成單次預測與回測，headline、daily_returns、predictions、trades均已保存。輸出係數時遇到原StackModel的Pipeline沒有coef_屬性；修正為讀取Pipeline最後的Ridge係數，並以finalize階段只讀保存結果完成報表。沒有重新呼叫predict、沒有重新回測、沒有刪除marker或更改模型。
