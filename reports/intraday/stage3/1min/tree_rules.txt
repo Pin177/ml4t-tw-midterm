@@ -1,0 +1,188 @@
+## M3_tree_A fold 1 params={'depth': 3, 'leaf': 10, 'nodes': 4, 'ccp_pct': 0} threshold=p50
+|--- rv_today <= 0.0005
+|   |--- gap_open <= -0.0011
+|   |   |--- class: 1.0
+|   |--- gap_open >  -0.0011
+|   |   |--- class: 0.0
+|--- rv_today >  0.0005
+|   |--- min_since_open <= 78.5000
+|   |   |--- class: 0.0
+|   |--- min_since_open >  78.5000
+|   |   |--- class: 0.0
+
+## M3_tree_A fold 2 params={'depth': 3, 'leaf': 10, 'nodes': 8, 'ccp_pct': 0} threshold=p40
+|--- hmm_entropy <= 0.2776
+|   |--- adx_14 <= 22.2406
+|   |   |--- atr_pct <= 0.0005
+|   |   |   |--- class: 0.0
+|   |   |--- atr_pct >  0.0005
+|   |   |   |--- class: 1.0
+|   |--- adx_14 >  22.2406
+|   |   |--- st_dist_atr <= 3.3708
+|   |   |   |--- class: 0.0
+|   |   |--- st_dist_atr >  3.3708
+|   |   |   |--- class: 0.0
+|--- hmm_entropy >  0.2776
+|   |--- class: 0.0
+
+## M3_tree_A fold 3 params={'depth': 2, 'leaf': 20, 'nodes': 4, 'ccp_pct': 0} threshold=p70
+|--- rsi <= 64.0844
+|   |--- rv_today <= 0.0005
+|   |   |--- class: 0.0
+|   |--- rv_today >  0.0005
+|   |   |--- class: 0.0
+|--- rsi >  64.0844
+|   |--- min_since_open <= 72.0000
+|   |   |--- class: 0.0
+|   |--- min_since_open >  72.0000
+|   |   |--- class: 1.0
+
+## M3_tree_A fold 4 params={'depth': 1, 'leaf': 20, 'nodes': 4, 'ccp_pct': 0} threshold=p60
+|--- ama_slope <= 0.0002
+|   |--- class: 0.0
+|--- ama_slope >  0.0002
+|   |--- class: 1.0
+
+## M3_tree_A fold 5 params={'depth': 3, 'leaf': 10, 'nodes': 8, 'ccp_pct': 0} threshold=p60
+|--- rsi <= 64.0844
+|   |--- prev_day_ret <= 0.0051
+|   |   |--- rsi <= 59.0991
+|   |   |   |--- class: 1.0
+|   |   |--- rsi >  59.0991
+|   |   |   |--- class: 0.0
+|   |--- prev_day_ret >  0.0051
+|   |   |--- min_since_open <= 273.0000
+|   |   |   |--- class: 0.0
+|   |   |--- min_since_open >  273.0000
+|   |   |   |--- class: 1.0
+|--- rsi >  64.0844
+|   |--- gap_open <= 0.0186
+|   |   |--- st_dist_atr <= 3.6771
+|   |   |   |--- class: 1.0
+|   |   |--- st_dist_atr >  3.6771
+|   |   |   |--- class: 0.0
+|   |--- gap_open >  0.0186
+|   |   |--- class: 1.0
+
+## M3_tree_A fold 6 params={'depth': 1, 'leaf': 10, 'nodes': 4, 'ccp_pct': 0} threshold=p70
+|--- ama_slope <= 0.0003
+|   |--- class: 0.0
+|--- ama_slope >  0.0003
+|   |--- class: 1.0
+
+## M3_tree_B fold 1 params={'depth': 1, 'leaf': 10, 'nodes': 4, 'ccp_pct': 0} threshold=p0
+|--- st_dist_atr <= 3.6020
+|   |--- class: 0.0
+|--- st_dist_atr >  3.6020
+|   |--- class: 0.0
+
+## M3_tree_B fold 2 params={'depth': 3, 'leaf': 10, 'nodes': 4, 'ccp_pct': 0} threshold=p10
+|--- min_since_open <= 285.5000
+|   |--- prev_trade_ret <= 0.0039
+|   |   |--- atr_pct <= 0.0003
+|   |   |   |--- class: 0.0
+|   |   |--- atr_pct >  0.0003
+|   |   |   |--- class: 0.0
+|   |--- prev_trade_ret >  0.0039
+|   |   |--- class: 0.0
+|--- min_since_open >  285.5000
+|   |--- class: 0.0
+
+## M3_tree_B fold 3 params={'depth': 3, 'leaf': 10, 'nodes': 4, 'ccp_pct': 50} threshold=p70
+|--- min_to_close <= 9.5000
+|   |--- class: 1.0
+|--- min_to_close >  9.5000
+|   |--- class: 0.0
+
+## M3_tree_B fold 4 params={'depth': 2, 'leaf': 10, 'nodes': 4, 'ccp_pct': 0} threshold=p70
+|--- min_to_close <= 9.5000
+|   |--- class: 1.0
+|--- min_to_close >  9.5000
+|   |--- st_dist_atr <= 3.5352
+|   |   |--- class: 0.0
+|   |--- st_dist_atr >  3.5352
+|   |   |--- class: 0.0
+
+## M3_tree_B fold 5 params={'depth': 2, 'leaf': 10, 'nodes': 4, 'ccp_pct': 0} threshold=p60
+|--- min_to_close <= 9.0000
+|   |--- class: 0.0
+|--- min_to_close >  9.0000
+|   |--- st_dist_atr <= 3.8631
+|   |   |--- class: 0.0
+|   |--- st_dist_atr >  3.8631
+|   |   |--- class: 0.0
+
+## M3_tree_B fold 6 params={'depth': 2, 'leaf': 10, 'nodes': 4, 'ccp_pct': 0} threshold=p70
+|--- min_to_close <= 9.5000
+|   |--- ret_since_open <= 0.0013
+|   |   |--- class: 1.0
+|   |--- ret_since_open >  0.0013
+|   |   |--- class: 0.0
+|--- min_to_close >  9.5000
+|   |--- st_dist_atr <= 3.8631
+|   |   |--- class: 0.0
+|   |--- st_dist_atr >  3.8631
+|   |   |--- class: 0.0
+
+## M4_tree_C fold 1 params={'depth': 2, 'leaf': 10, 'nodes': 4, 'ccp_pct': 0} threshold=p40
+|--- hmm_entropy <= 0.0257
+|   |--- adx_14 <= 21.0117
+|   |   |--- value: [0.3477]
+|   |--- adx_14 >  21.0117
+|   |   |--- value: [-0.1551]
+|--- hmm_entropy >  0.0257
+|   |--- value: [-0.5525]
+
+## M4_tree_C fold 2 params={'depth': 2, 'leaf': 10, 'nodes': 4, 'ccp_pct': 0} threshold=p40
+|--- rv_today <= 0.0005
+|   |--- di_diff_14 <= 12.7911
+|   |   |--- value: [-0.0229]
+|   |--- di_diff_14 >  12.7911
+|   |   |--- value: [0.9518]
+|--- rv_today >  0.0005
+|   |--- adx_14 <= 13.4035
+|   |   |--- value: [-0.7502]
+|   |--- adx_14 >  13.4035
+|   |   |--- value: [-0.0660]
+
+## M4_tree_C fold 3 params={'depth': 2, 'leaf': 20, 'nodes': 4, 'ccp_pct': 0} threshold=zero
+|--- rsi <= 64.0844
+|   |--- hmm_entropy <= 0.0154
+|   |   |--- value: [-0.0551]
+|   |--- hmm_entropy >  0.0154
+|   |   |--- value: [-0.5260]
+|--- rsi >  64.0844
+|   |--- rsi <= 68.8557
+|   |   |--- value: [0.6515]
+|   |--- rsi >  68.8557
+|   |   |--- value: [-0.0897]
+
+## M4_tree_C fold 4 params={'depth': 2, 'leaf': 20, 'nodes': 4, 'ccp_pct': 50} threshold=zero
+|--- rsi <= 64.0844
+|   |--- prev_day_ret <= 0.0068
+|   |   |--- value: [-0.0179]
+|   |--- prev_day_ret >  0.0068
+|   |   |--- value: [-0.3867]
+|--- rsi >  64.0844
+|   |--- value: [0.2725]
+
+## M4_tree_C fold 5 params={'depth': 2, 'leaf': 20, 'nodes': 4, 'ccp_pct': 50} threshold=zero
+|--- rsi <= 64.0844
+|   |--- prev_day_ret <= 0.0067
+|   |   |--- value: [-0.0481]
+|   |--- prev_day_ret >  0.0067
+|   |   |--- value: [-0.4009]
+|--- rsi >  64.0844
+|   |--- value: [0.2319]
+
+## M4_tree_C fold 6 params={'depth': 3, 'leaf': 20, 'nodes': 8, 'ccp_pct': 50} threshold=zero
+|--- rsi <= 64.0844
+|   |--- value: [-0.1578]
+|--- rsi >  64.0844
+|   |--- st_dist_atr <= 3.1844
+|   |   |--- value: [-0.2528]
+|   |--- st_dist_atr >  3.1844
+|   |   |--- st_dist_atr <= 3.6871
+|   |   |   |--- value: [0.5168]
+|   |   |--- st_dist_atr >  3.6871
+|   |   |   |--- value: [-0.1229]

@@ -60,3 +60,19 @@
 - v3：v2 ＋ 月相 3 個（`moon_sin`、`moon_cos`、`moon_full_window`），用已知滿月／新月日期驗證。
 - `stages/s44_feature_ic.py`：單一 feature 的 Spearman（各 fold 開發期、月份群集 CI、測試期對照）。
 - 結果：`reports/stage4_v2/`、`reports/stage4_v3/`。同一套驗證規則，試驗數各 6,894 組。
+
+## 2026-12-13（branch `tx-intraday-supertrend`）
+
+### 步驟 9：台指期日內 Supertrend（methodology 第 10 節）
+
+- 從 `etf0050-supertrend`（`f679e94`）開新 branch `tx-intraday-supertrend`。研究者提供 TX00 1 分 K（2025-12-12 ～ 2026-12-11），複製到 `data/raw/tx_intraday/`（不進 git）。
+- 確認時間戳記是 K 棒結束時間：日盤第一根 08:46、最後一根 13:45；結算日 13:30 收盤（285 根）。
+- `stages_intraday/split_data.py`：以每行開頭的日期字串切成 research（171,419 行，含夜盤）與 holdout（102,001 行）兩個檔，不解析 holdout 內容。研究期日盤 150 天、44,880 根 1 分 K。2 根結算日 13:30 的 K 棒收盤在高低區間外，讀檔時修正。
+- `common.py`（資料讀取、常數、N 分 K 組成）、`engine.py`（小台整數口、固定風險、保證金上限、收盤強制平倉）、`s10_baseline.py`。手算第一筆（2025-12-15 09:14 翻多）：成交 27,859 + 1 = 27,860，停損 27,777.1，每口風險約 4,310 元，1% = 10,000 元 → 2 口，與程式一致。
+- `features.py`、`s30_events.py`：事件資料集（1／5／15 分 K 各 620／112／43 筆翻多）。引擎實際交易與事件資料逐筆核對（出場時點、原因、每口損益）完全一致。`--causality`：截斷 50%／75%／90% 重算，所有 feature（含 HMM）、Supertrend 線與翻多旗標都不變。
+- HMM 在 1 分 K 約 80 秒，快取在 `data/processed/tx_intraday/`。
+- `stages/` 有同名模組（`s20_filters`、`s30_events`），`common.py` 把 `stages/` 加在 `sys.path` 最後，避免蓋掉本目錄的模組。
+- `wf.py`、`s20_filters.py`（Stage 2，只跑 1 分 K）、`s32_models.py`（Stage 3）、`s40_report.py`（圖表與 `tables.md`）。
+- `holdout.py`：需 `--holdout` 才執行，**未執行**。
+- 結果：`reports/intraday/summary.md`（人工撰寫）、`reports/intraday/tables.md`（自動產生）。Stage 2 試驗數 456 組、Stage 3 試驗數 10,110 組。因果性檢查截斷前後差異全部為 0（另以刻意前視欄位確認檢查會抓到）。
+- 第一次因果性表格因 `0 × inf = NaN` 顯示成 NaN（assert 仍通過），修正 `features.causality_check` 後重跑。

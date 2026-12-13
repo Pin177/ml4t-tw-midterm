@@ -1,0 +1,61 @@
+model,fold,params,threshold
+M0,1,null,
+M0,2,null,
+M0,3,null,
+M0,4,null,
+M0,5,null,
+M0,6,null,
+M1_single,1,"{""factor"": ""rv_today"", ""dir"": -1, ""q"": 20}",rule
+M1_single,2,"{""factor"": ""rv_today"", ""dir"": -1, ""q"": 20}",rule
+M1_single,3,"{""factor"": ""rsi"", ""dir"": 1, ""q"": 80}",rule
+M1_single,4,"{""factor"": ""rsi"", ""dir"": 1, ""q"": 80}",rule
+M1_single,5,"{""factor"": ""rsi"", ""dir"": 1, ""q"": 80}",rule
+M1_single,6,"{""factor"": ""rsi"", ""dir"": 1, ""q"": 80}",rule
+M2_logit_A,1,"{""C"": 1}",p50
+M2_logit_A,2,"{""C"": 1}",p20
+M2_logit_A,3,"{""C"": 0.1}",p60
+M2_logit_A,4,"{""C"": 0.01}",p50
+M2_logit_A,5,"{""C"": 0.01}",p60
+M2_logit_A,6,"{""C"": 0.01}",p50
+M2_logit_B,1,"{""C"": 0.1}",p70
+M2_logit_B,2,"{""C"": 1}",p70
+M2_logit_B,3,"{""C"": 1}",p60
+M2_logit_B,4,"{""C"": 1}",p60
+M2_logit_B,5,"{""C"": 1}",p60
+M2_logit_B,6,"{""C"": 1}",p70
+M2_ridge_C,1,"{""alpha"": 10}",p50
+M2_ridge_C,2,"{""alpha"": 10}",p20
+M2_ridge_C,3,"{""alpha"": 1}",p50
+M2_ridge_C,4,"{""alpha"": 100}",p30
+M2_ridge_C,5,"{""alpha"": 100}",p70
+M2_ridge_C,6,"{""alpha"": 100}",p70
+M3_tree_A,1,"{""depth"": 3, ""leaf"": 10, ""nodes"": 4, ""ccp_pct"": 0}",p50
+M3_tree_A,2,"{""depth"": 3, ""leaf"": 10, ""nodes"": 8, ""ccp_pct"": 0}",p40
+M3_tree_A,3,"{""depth"": 2, ""leaf"": 20, ""nodes"": 4, ""ccp_pct"": 0}",p70
+M3_tree_A,4,"{""depth"": 1, ""leaf"": 20, ""nodes"": 4, ""ccp_pct"": 0}",p60
+M3_tree_A,5,"{""depth"": 3, ""leaf"": 10, ""nodes"": 8, ""ccp_pct"": 0}",p60
+M3_tree_A,6,"{""depth"": 1, ""leaf"": 10, ""nodes"": 4, ""ccp_pct"": 0}",p70
+M3_tree_B,1,"{""depth"": 1, ""leaf"": 10, ""nodes"": 4, ""ccp_pct"": 0}",p0
+M3_tree_B,2,"{""depth"": 3, ""leaf"": 10, ""nodes"": 4, ""ccp_pct"": 0}",p10
+M3_tree_B,3,"{""depth"": 3, ""leaf"": 10, ""nodes"": 4, ""ccp_pct"": 50}",p70
+M3_tree_B,4,"{""depth"": 2, ""leaf"": 10, ""nodes"": 4, ""ccp_pct"": 0}",p70
+M3_tree_B,5,"{""depth"": 2, ""leaf"": 10, ""nodes"": 4, ""ccp_pct"": 0}",p60
+M3_tree_B,6,"{""depth"": 2, ""leaf"": 10, ""nodes"": 4, ""ccp_pct"": 0}",p70
+M4_tree_C,1,"{""depth"": 2, ""leaf"": 10, ""nodes"": 4, ""ccp_pct"": 0}",p40
+M4_tree_C,2,"{""depth"": 2, ""leaf"": 10, ""nodes"": 4, ""ccp_pct"": 0}",p40
+M4_tree_C,3,"{""depth"": 2, ""leaf"": 20, ""nodes"": 4, ""ccp_pct"": 0}",zero
+M4_tree_C,4,"{""depth"": 2, ""leaf"": 20, ""nodes"": 4, ""ccp_pct"": 50}",zero
+M4_tree_C,5,"{""depth"": 2, ""leaf"": 20, ""nodes"": 4, ""ccp_pct"": 50}",zero
+M4_tree_C,6,"{""depth"": 3, ""leaf"": 20, ""nodes"": 8, ""ccp_pct"": 50}",zero
+M6_lgbm_A,1,"{""trees"": 100, ""mcs"": 10}",p40
+M6_lgbm_A,2,"{""trees"": 50, ""mcs"": 10}",p30
+M6_lgbm_A,3,"{""trees"": 100, ""mcs"": 10}",p70
+M6_lgbm_A,4,"{""trees"": 100, ""mcs"": 20}",p20
+M6_lgbm_A,5,"{""trees"": 100, ""mcs"": 20}",p60
+M6_lgbm_A,6,"{""trees"": 100, ""mcs"": 10}",p70
+M6_lgbm_C,1,"{""trees"": 100, ""mcs"": 10}",p50
+M6_lgbm_C,2,"{""trees"": 50, ""mcs"": 10}",p40
+M6_lgbm_C,3,"{""trees"": 50, ""mcs"": 20}",zero
+M6_lgbm_C,4,"{""trees"": 50, ""mcs"": 10}",p50
+M6_lgbm_C,5,"{""trees"": 50, ""mcs"": 10}",p70
+M6_lgbm_C,6,"{""trees"": 100, ""mcs"": 10}",p70
