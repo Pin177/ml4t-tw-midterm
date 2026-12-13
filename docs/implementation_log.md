@@ -53,3 +53,10 @@
 - `data/fetch_universe.py`：證交所 MI_INDEX（2004-02-11 起）選每年股票池（前一年成交值前 30 大），聯集 143 檔；FinMind 下載日線與除權息。減資資料因 FinMind 免費額度用完只取得 7 檔；研究者決定：有減資紀錄或入選期間有無法解釋跳動的股票整檔排除（16 檔），剩 128 檔、1,656 筆事件。
 - 研究者提供 `trading_data.zip`（2007-04 ~ 2026-10，未還原 OHLCV）：`data/organize_trading_data.py` 切成 research（≤ 2021）與 holdout（2022 起）；0050、2330、TAIEX 與 FinMind 逐日相同。這一輪沒有用到它的內容（價格與 FinMind 相同，缺減資資訊）。
 - `stages/s41_pool_events.py`、`s42_pooled.py`、`s43_report.py`：結果 `reports/stage4/summary.md`。試驗數 6,894 組。
+
+### 步驟 8：新增 feature（v2）與月相（v3）（methodology 8.3、8.4）
+
+- v2：新增 23 個 feature（趨勢品質、突破位置、波動、量能、Supertrend 歷史、訊號 K 棒、市場寬度等），共 42 個；原 19 個數值逐筆核對不變。市場寬度用研究者提供的 trading_data（只讀 research/ ≤ 2021）。
+- v3：v2 ＋ 月相 3 個（`moon_sin`、`moon_cos`、`moon_full_window`），用已知滿月／新月日期驗證。
+- `stages/s44_feature_ic.py`：單一 feature 的 Spearman（各 fold 開發期、月份群集 CI、測試期對照）。
+- 結果：`reports/stage4_v2/`、`reports/stage4_v3/`。同一套驗證規則，試驗數各 6,894 組。

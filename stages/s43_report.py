@@ -1,6 +1,6 @@
 """Stage 4 報告。先跑 s40、s41、s42。
 
-用法（stages/ 底下）：../.venv/bin/python s43_report.py
+用法（stages/ 底下）：../.venv/bin/python s43_report.py [--v2|--v3]
 輸出：reports/stage4/summary.md、reports/stage4/figures/
 """
 import json
@@ -36,13 +36,22 @@ def score_buckets(dec):
 
 
 def main():
+    import sys
+    global OUT, FIG
+    if "--v2" in sys.argv or "--v3" in sys.argv:
+        v = "v3" if "--v3" in sys.argv else "v2"
+        OUT = s41.OUT.parent / f"stage4_{v}"
+        FIG = OUT / "figures"
+        feats = s41.FEATURES_V3 if v == "v3" else s41.FEATURES_V2
+    else:
+        feats = s41.FEATURES
     FIG.mkdir(parents=True, exist_ok=True)
     tot = pd.read_csv(OUT / "results_all.csv")
     byf = pd.read_csv(OUT / "results_by_fold.csv")
     dec = pd.read_csv(OUT / "decisions_pool.csv", parse_dates=["signal_date"])
     eq = pd.read_csv(OUT / "equity_0050.csv", index_col=0, parse_dates=True)
     imp = pd.read_csv(OUT / "importance.csv")
-    diag = pd.read_csv(OUT / "diagnosis.csv", index_col=0)["value"]
+    diag = pd.read_csv(s41.OUT / "diagnosis.csv", index_col=0)["value"]
     pool = pd.read_csv(OUT / "pool_events.csv", parse_dates=["signal_date"])
     cfg = json.loads((OUT / "config.json").read_text())
     uni = pd.read_csv(s41.UNI / "universe.csv", dtype={"stock_id": str})
@@ -83,7 +92,7 @@ def main():
         d = imp[imp["kind"] == kind]
         if d.empty:
             continue
-        cols = [c for c in s41.FEATURES if c in d]
+        cols = [c for c in feats if c in d]
         mat = d.set_index(d["model"] + " f" + d["fold"].astype(str))[cols]
         fig, ax = plt.subplots(figsize=(12, 0.35 * len(mat) + 2))
         v = np.nanmax(np.abs(mat.to_numpy(float)))

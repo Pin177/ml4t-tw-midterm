@@ -1,7 +1,7 @@
 """Stage 4：用跨股票事件訓練 meta-label 模型，評估跨股票測試事件與 0050 實際交易（methodology 8.2）。
 
 沿用 s32_models 的模型包裝、內層逐年驗證、門檻選擇、完整回測與對照組。
-用法（stages/ 底下）：../.venv/bin/python s42_pooled.py [--skip-random]
+用法（stages/ 底下）：../.venv/bin/python s42_pooled.py [--skip-random] [--features v1|v2|v3]
 輸出：reports/stage4/
 """
 import argparse
@@ -100,12 +100,17 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--skip-random", action="store_true")
     ap.add_argument("--draws", type=int, default=500)
+    ap.add_argument("--features", choices=["v1", "v2", "v3"], default="v1")
     a = ap.parse_args()
     t0 = time.time()
+    global OUT
+    if a.features in ("v2", "v3"):
+        OUT = s41.OUT.parent / f"stage4_{a.features}"
+    OUT.mkdir(parents=True, exist_ok=True)
 
     pool, missing = s41.build_pool()
     pool.to_csv(OUT / "pool_events.csv", index=False)
-    cols = s41.FEATURES
+    cols = {"v1": s41.FEATURES, "v2": s41.FEATURES_V2, "v3": s41.FEATURES_V3}[a.features]
     _, ctx = s30.build_events()  # 0050 回測所需的市場資料
     e0 = pool[pool["asset"] == "0050"]
     test0 = e0[(e0["signal_date"] >= "2013-01-01") & e0["R"].notna()]
