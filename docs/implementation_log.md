@@ -27,3 +27,13 @@
 - `stages/s20_filters.py --until test`：只跑到最佳化，確認可執行後 commit（`465e901`），再 `--until val` 一次跑完驗證期。
 - HMM 走動估計約 5 分鐘，結果快取在 `data/processed/hmm_regime.parquet`。
 - 結果：`reports/stage2/summary.md`。試驗數 330 組。
+
+## 2026-12-13
+
+### 步驟 5：Stage 2 第 2 輪（methodology 6b，研究者決定）
+
+- 研究者確認：進出場只看 Supertrend，不另設停損出場；停損點只用來算張數（和原本程式相同，只是把文件寫清楚）。
+- `stages/s21_meta.py`：5 個濾網全部改成 meta-labeling，只在翻多當天判斷、不補進場；固定機率門檻 {0.30, 0.35, 0.40, 0.45}。沿用 `s20_filters.py` 的資料、標籤、回測與參數高原。
+- 先 `--until test`，commit（`6fcc281`）後再 `--until val`。
+- 結果：`reports/stage2_r2/summary.md`。試驗數 480 組，Stage 2 累計 810 組。
+- 研究者決定：第 2 輪不採用（2026-12-13），結果只留存紀錄。
