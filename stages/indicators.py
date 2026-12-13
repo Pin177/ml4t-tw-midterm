@@ -52,13 +52,17 @@ def rsi(c, n=14):
     return 100 - 100 / (1 + g / lo)
 
 
-def tsmc_adjusted(index):
-    px = pd.read_parquet(bt.RAW / "px_2330.parquet")
-    px["date"] = pd.to_datetime(px["date"])
-    px = px[(px["date"] <= bt.END) & (px["close"] > 0)].set_index("date").sort_index()["close"]
-    div = pd.read_parquet(bt.RAW / "div_2330.parquet")
-    div["date"] = pd.to_datetime(div["date"])
-    factor = pd.Series(1.0, index=px.index)
-    for _, r in div[div["date"] <= bt.END].iterrows():
-        factor[factor.index < r["date"]] *= r["after_price"] / r["before_price"]
-    return (px * factor).reindex(index).ffill()
+def spy_adjusted(index):
+    """SPY 還原收盤，對到 BTC 日曆（美股收盤 20–21 UTC，早於 BTC 日線收盤 24 UTC；週末延用前值）。"""
+    px = pd.read_parquet(bt.RAW / "spy.parquet")["adj_close"]
+    px = px[px.index <= bt.END]
+    return px.reindex(px.index.union(index)).ffill().reindex(index)
+
+
+def eth_close(index):
+    """ETH/USDT（Binance，2017-08 起；之前為缺值）。"""
+    px = pd.read_parquet(bt.RAW / "binance" / "ETHUSDT.parquet")["close"]
+    return px[px.index <= bt.END].reindex(index)
+
+
+tsmc_adjusted = spy_adjusted  # 舊名稱相容：台積電相對強弱 → SPY 相對強弱

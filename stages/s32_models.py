@@ -24,7 +24,7 @@ from s31_factors import FOLDS
 warnings.filterwarnings("ignore")
 OUT = s30.OUT / "models"
 SEED = 0
-INNER_FIRST_YEAR = 2010
+INNER_FIRST_YEAR = 2015  # BTC：內層驗證從 2015 起（訓練至少 2013–2014）
 PCTS = [0, 10, 20, 30, 40, 50, 60, 70]
 MIN_ACCEPT = 5
 CAPITAL, RISK = 1_000_000, 0.01
@@ -38,7 +38,7 @@ class Prep:
         self.scale = scale
 
     def fit(self, X):
-        self.med = X.median()
+        self.med = X.median().fillna(0.0)  # 訓練期整欄缺值（例如 BTC 2017 前的 ETH）→ 補 0，該欄在訓練中為常數
         Z = X.fillna(self.med)
         self.mu, self.sd = Z.mean(), Z.std(ddof=0).replace(0, 1)
         return self
@@ -160,6 +160,8 @@ def inner_scores(ev, spec, params, cols, dev_end_year):
             continue
         s = Model(spec, params, cols).fit(tr).score(pr)
         out.append(pr[["signal_date", "R"]].assign(score=s))
+    if not out:
+        return pd.DataFrame(columns=["signal_date", "R", "score"])
     return pd.concat(out, ignore_index=True)
 
 
@@ -178,6 +180,8 @@ def select(ev, name, cols, dev_end_year, log):
     best = None
     for ci, params in enumerate(configs):
         sc = inner_scores(ev, spec, params, cols, dev_end_year)
+        if len(sc) == 0:
+            continue
         for tname, t in thresholds(spec, sc["score"]):
             acc = sc["score"] >= t
             obj = sc.loc[acc, "R"].sum()
@@ -211,7 +215,7 @@ def trading_metrics(eq, r, trades, pos, close):
                                        "entry_cost", "exit_cost"], dtype=float)
     s = bt.stats(eq, pos, close)
     dn = r[r < 0]
-    s["sortino"] = r.mean() / np.sqrt((dn ** 2).mean()) * np.sqrt(252) if len(dn) else np.nan
+    s["sortino"] = r.mean() / np.sqrt((dn ** 2).mean()) * np.sqrt(bt.ANN) if len(dn) else np.nan
     s["calmar"] = s["cagr"] / -s["max_drawdown"] if s["max_drawdown"] < 0 else np.nan
     c = trades[trades["exit_date"].notna()] if len(trades) else trades
     wins, losses = c["pnl"][c["pnl"] > 0], c["pnl"][c["pnl"] < 0]
@@ -326,7 +330,7 @@ def evaluate(ev, ctx, name, folds, top_cut, cost_mult=1.0):
 
 
 def random_benchmark(ctx, folds, n_draws, cache):
-    """每個 fold 隨機接受相同筆數的翻多，用完整回測，串接 2013–2021。"""
+    """每個 fold 隨機接受相同筆數的翻多，用完整回測，串接測試期。"""
     key = tuple(int(f["acc"].sum()) for f in folds)
     if key in cache:
         return cache[key]
@@ -341,7 +345,7 @@ def random_benchmark(ctx, folds, n_draws, cache):
             pick = rng.choice(f["cand"]["signal_date"].to_numpy(), size=k, replace=False) if k else []
             eqs.append(engine(ctx, pick, a, b).equity)
         eq, r = chain(eqs)
-        sh.append(r.mean() / r.std() * np.sqrt(252) if r.std() > 0 else 0.0)
+        sh.append(r.mean() / r.std() * np.sqrt(bt.ANN) if r.std() > 0 else 0.0)
         tot.append(eq.iloc[-1] / CAPITAL - 1)
     cache[key] = (np.array(sh), np.array(tot))
     return cache[key]
@@ -357,9 +361,9 @@ def block_bootstrap(r_model, r_base, n=2000, block=20):
     for _ in range(n):
         starts = rng.integers(0, T - block + 1, nb)
         ix = np.concatenate([np.arange(s, s + block) for s in starts])[:T]
-        md.append(d[ix].mean() * 252)
+        md.append(d[ix].mean() * bt.ANN)
         a, b = rm[ix], rb[ix]
-        sd.append(a.mean() / a.std() * np.sqrt(252) - b.mean() / b.std() * np.sqrt(252))
+        sd.append(a.mean() / a.std() * np.sqrt(bt.ANN) - b.mean() / b.std() * np.sqrt(bt.ANN))
     q = lambda x: np.percentile(x, [2.5, 97.5])
     return dict(ann_return_diff_lo=q(md)[0], ann_return_diff_hi=q(md)[1],
                 sharpe_diff_lo=q(sd)[0], sharpe_diff_hi=q(sd)[1])
@@ -408,7 +412,7 @@ def main():
 
     ev, ctx = s30.build_events()
     cols = s30.FEATURES
-    test_c = ev[(ev["signal_date"] >= "2013-01-01") & ev["R"].notna()]
+    test_c = ev[(ev["signal_date"] >= bt.TEST_START) & ev["R"].notna()]
     top_cut = test_c["R"].quantile(0.9)
 
     names = ["M0"] + list(SPECS)

@@ -92,7 +92,8 @@ def pooled_metrics(cand, acc, score, spec, top_cut):
                 pool_diff_R=diff, pool_diff_lo=lo, pool_diff_hi=hi,
                 pool_top10_retention=c.loc[top, "acc"].mean(), pool_winning_retention=c.loc[w, "acc"].mean(),
                 pool_losing_rejection=(~c.loc[~w, "acc"]).mean(),
-                pool_auc=roc_auc_score(y, p) if spec["kind"] == "clf" and y.nunique() == 2 else np.nan,
+                pool_auc=(roc_auc_score(y[p.notna()], p[p.notna()])
+                          if spec["kind"] == "clf" and y[p.notna()].nunique() == 2 else np.nan),
                 pool_ic=c["score"].corr(c["R"]), pool_rank_ic=c["score"].corr(c["R"], method="spearman"))
 
 
@@ -111,11 +112,11 @@ def main():
     pool, missing = s41.build_pool()
     pool.to_csv(OUT / "pool_events.csv", index=False)
     cols = {"v1": s41.FEATURES, "v2": s41.FEATURES_V2, "v3": s41.FEATURES_V3}[a.features]
-    _, ctx = s30.build_events()  # 0050 回測所需的市場資料
-    e0 = pool[pool["asset"] == "0050"]
-    test0 = e0[(e0["signal_date"] >= "2013-01-01") & e0["R"].notna()]
+    _, ctx = s30.build_events()  # BTC 回測所需的市場資料
+    e0 = pool[pool["asset"] == s41.MAIN]
+    test0 = e0[(e0["signal_date"] >= s41.bt.TEST_START) & e0["R"].notna()]
     top_cut0 = test0["R"].quantile(0.9)
-    pt = pool[(pool["signal_date"] >= "2013-01-01") & pool["R"].notna()]
+    pt = pool[(pool["signal_date"] >= s41.bt.TEST_START) & pool["R"].notna()]
     top_cut_pool = pt["R"].quantile(0.9)
 
     rows_all, rows_fold, log, eq_all, r_all, chosen, dec, rules, imps = [], [], [], {}, {}, {}, [], [], []
@@ -133,6 +134,14 @@ def main():
             flog = []
             best = s32.select(pool, name, cols, pd.Timestamp(fold["dev_end"]).year, flog)
             log += [dict(fold=fold["fold"], **r) for r in flog]
+            if best is None:  # 與 Stage 3 相同：沒有設定達到最少接受筆數 → 該 fold 全部拒絕
+                folds.append(dict(fold=fold["fold"], cand=cand0, acc=pd.Series(False, index=cand0.index),
+                                  score=None, params=None, threshold="none", n_train=0, pool_cand=candp,
+                                  pool_acc=pd.Series(False, index=candp.index),
+                                  pool_score=pd.Series(np.nan, index=candp.index)))
+                dec.append(candp[["asset", "signal_date", "R", "win", "whipsaw_10"]].assign(
+                    model=name, fold=fold["fold"], accepted=False, score=np.nan))
+                continue
             _, params, tname, t, row = best
             dev = s32.trained(pool, ta)
             mdl = s32.Model(SPECS[name], params, cols).fit(dev)
@@ -173,7 +182,7 @@ def main():
         rows_all.append(tot)
         rows_fold += fr
         eq_all[name], r_all[name] = eq, r
-        print(f"{name:13s} 0050 sharpe={tot['sharpe']:.2f} ret={tot['total_return']:.1%} acc={tot['acceptance_rate']:.0%} | "
+        print(f"{name:13s} BTC sharpe={tot['sharpe']:.2f} ret={tot['total_return']:.1%} acc={tot['acceptance_rate']:.0%} | "
               f"pool acc={tot.get('pool_acceptance', 1):.0%} accR={tot.get('pool_accepted_mean_R', np.nan):+.3f} "
               f"rejR={tot.get('pool_rejected_mean_R', np.nan):+.3f} diff CI=[{tot.get('pool_diff_lo', np.nan):+.3f}, "
               f"{tot.get('pool_diff_hi', np.nan):+.3f}]  ({time.time() - t0:.0f}s)", flush=True)
@@ -197,12 +206,12 @@ def main():
     pd.DataFrame(rows_fold).to_csv(OUT / "results_by_fold.csv", index=False)
     pd.DataFrame(log).to_csv(OUT / "trial_log.csv", index=False)
     pd.concat(dec, ignore_index=True).to_csv(OUT / "decisions_pool.csv", index=False)
-    pd.DataFrame(eq_all).to_csv(OUT / "equity_0050.csv")
+    pd.DataFrame(eq_all).to_csv(OUT / "equity_main.csv")
     pd.DataFrame(imps).to_csv(OUT / "importance.csv", index=False)
     (OUT / "tree_rules.md").write_text("\n\n".join(rules))
     cfg = dict(seed=SEED, folds=FOLDS, features=cols, min_accept=s32.MIN_ACCEPT, pcts=s32.PCTS,
                inner_first_year=s32.INNER_FIRST_YEAR, missing_price_data=missing,
-               top10_cut_R_0050=float(top_cut0), top10_cut_R_pool=float(top_cut_pool), trials_logged=len(log),
+               top10_cut_R_main=float(top_cut0), top10_cut_R_pool=float(top_cut_pool), trials_logged=len(log),
                grids={k: v["grid"] for k, v in SPECS.items()})
     (OUT / "config.json").write_text(json.dumps(cfg, indent=1, ensure_ascii=False, default=str))
     print(f"trials={len(log)} total {time.time() - t0:.0f}s")

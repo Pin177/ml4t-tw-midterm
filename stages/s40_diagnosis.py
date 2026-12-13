@@ -1,4 +1,4 @@
-"""Stage 3 為什麼效果差：把幾個結構性原因量化（只用 2004–2021 的 0050 事件，純描述）。
+"""Stage 3 為什麼效果差：把幾個結構性原因量化（只用 2013–2021 的 BTC 事件，純描述）。
 
 用法（stages/ 底下）：../.venv/bin/python s40_diagnosis.py
 輸出：reports/stage4/diagnosis.csv、印出摘要
@@ -9,7 +9,7 @@ import pandas as pd
 import backtest as bt
 import s30_events as s30
 
-OUT = s30.s20.ROOT / "reports" / "stage4"
+OUT = s30.s20.bt.REPORTS / "stage4"
 
 
 def main():
@@ -30,7 +30,7 @@ def main():
     # 拒絕一筆交易「划算」的條件：P(win) × avg_win + (1 − P) × avg_loss < 0
     out["breakeven_win_prob_to_reject"] = -loss.mean() / (win.mean() - loss.mean())
     # 成本占每筆風險的比例（以平均進場價與每股風險估計）
-    rt_cost = e["entry_price"] * (2 * bt.FEE + bt.TAX) + 4 * e["entry_price"].map(bt.tick)
+    rt_cost = e["entry_price"] * (2 * bt.FEE + bt.TAX) + 2 * bt.SLIP_TICKS * e["entry_price"].map(bt.tick)
     out["avg_cost_in_R"] = (rt_cost / e["risk_per_share"]).mean()
     out["avg_R"] = e["R"].mean()
     # 交易結果主要由進場後的趨勢長度決定

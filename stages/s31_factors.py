@@ -14,9 +14,10 @@ import pandas as pd
 import s30_events as s30
 
 OUT = s30.OUT / "factors"
-FOLDS = [dict(fold=1, dev_end="2012-12-31", test=("2013-01-01", "2015-12-31")),
-         dict(fold=2, dev_end="2015-12-31", test=("2016-01-01", "2018-12-31")),
-         dict(fold=3, dev_end="2018-12-31", test=("2019-01-01", "2021-12-31"))]
+# BTC：研究期 2013–2021，測試期 2016–2021 分 3 段，每段 2 年
+FOLDS = [dict(fold=1, dev_end="2015-12-31", test=("2016-01-01", "2017-12-31")),
+         dict(fold=2, dev_end="2017-12-31", test=("2018-01-01", "2019-12-31")),
+         dict(fold=3, dev_end="2019-12-31", test=("2020-01-01", "2021-12-31"))]
 ONEHOT = ["rg_calm_up", "rg_volatile_up", "rg_volatile_down", "rg_calm_down"]
 
 
@@ -40,6 +41,8 @@ def bucket_stats(g):
 
 def buckets(d, col):
     x = d[col]
+    if len(x) < 6:  # BTC：ETH 相對強弱 2017-08 前沒有資料
+        return pd.DataFrame(columns=["n"])
     if col in ONEHOT:
         b = x.map({0.0: "0", 1.0: "1"})
     else:
@@ -99,12 +102,12 @@ def main():
                 ic_R_first_half=ic(sub(half)), ic_R_second_half=ic(sub(~half)),
                 ic_R_trend_up=ic(sub(up)), ic_R_trend_down=ic(sub(dn))))
 
-        bk = pd.concat({c: buckets(d.dropna(subset=[c]), c) for c in F}, names=["factor", "bucket"])
+        bk = pd.concat({c: b for c in F if len(b := buckets(d.dropna(subset=[c]), c))}, names=["factor", "bucket"])
         bk.to_csv(OUT / f"fold{k}_buckets.csv")
 
         cont = [c for c in F if c not in ONEHOT]
         inter = pd.DataFrame([interaction(d.dropna(subset=[a, b]), a, b)
-                              for a, b in itertools.combinations(cont, 2)])
+                              for a, b in itertools.combinations(cont, 2) if d[[a, b]].dropna().shape[0] >= 8])
         inter.to_csv(OUT / f"fold{k}_interactions.csv", index=False)
         mat = pd.DataFrame(np.nan, index=cont, columns=cont)
         for _, r in inter.iterrows():

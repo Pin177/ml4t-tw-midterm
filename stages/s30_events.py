@@ -9,9 +9,9 @@ import pandas as pd
 import backtest as bt
 import s20_filters as s20
 
-OUT = s20.ROOT / "reports" / "stage3"
+OUT = s20.bt.REPORTS / "stage3"
 WHIPSAW_K = [5, 10, 15, 20]
-FEATURES = ["adx_14", "di_diff_14", "rs_5", "rs_20", "rs_60", "ama_slope",
+FEATURES = ["adx_14", "di_diff_14", "rs_5", "rs_20", "rs_60", "rs_eth_20", "rs_eth_60", "ama_slope",
             "rg_calm_up", "rg_volatile_up", "rg_volatile_down", "rg_calm_down",
             "hmm_p_high", "hmm_entropy", "rsi", "rsi_minus_ma",
             "st_dist_atr", "atr_pct", "prev_down_len", "prev_trade_ret"]
@@ -61,6 +61,7 @@ def build_events():
         rows.append(row)
 
     ev = pd.DataFrame(rows)
+    ev = ev[ev["signal_date"] >= bt.START].reset_index(drop=True)  # 2012 只當暖機
     ev["win"] = (ev["net_return"] > 0).astype(float).where(ev["net_return"].notna())
     for k in WHIPSAW_K:
         ev[f"whipsaw_{k}"] = ((ev["net_return"] < 0) & (ev["holding_days"] <= k)).astype(float) \

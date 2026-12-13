@@ -1,17 +1,18 @@
-"""共用回測引擎：0050 整張交易、固定風險資金管理、成本、漲跌停。
+"""共用回測引擎（比特幣分支）：BTC/USD 現貨、固定風險資金管理、成本。
 
 每一個策略只要提供三個以「決策日 t」為索引的欄位（都只能用到 t−1 收盤為止的資料）：
 - enter：t 開盤要買進（空手時才有效）
 - exit：t 開盤要賣出（持有時才有效）
-- stop_adj：買進時用來回推風險的停損價（還原價尺度）
-- long_ok（可省略）：t−1 收盤時仍允許持有多單；漲停買不到而順延時，用它確認訊號仍有效
-- segment（可省略）：多頭段編號；同一段只嘗試進場一次（買到、0 張或停損高於成交價都算嘗試過）
+- stop_adj：買進時用來回推風險的停損價
+- long_ok（可省略）：t−1 收盤時仍允許持有多單
+- segment（可省略）：多頭段編號；同一段只嘗試進場一次
 
-資金管理（docs/methodology.md 5.3）：
+資金管理（docs/methodology.md 5.3，與 0050 相同的規則，單位換成 BTC）：
 - 預計風險金額 = 權益 × risk_pct
-- 每股風險 = 買進成交價 × (1 + 手續費) − (停損價 − 2 檔) × (1 − 手續費 − 證交稅)
-- 張數 = min(預計風險 ÷ (每股風險 × 1000), 現金可買張數)，無條件捨去；0 張就不進場
-- 整張交易（1 張 = 1000 股），不買零股
+- 每單位風險 = 買進成交價 × (1 + 手續費) − (停損價 − 滑價) × (1 − 手續費)
+- 單位數 = min(預計風險 ÷ (每單位風險 × LOT), 現金可買單位數)，無條件捨去；0 就不進場
+- LOT = 0.0001 BTC（最小下單單位）；手續費 0.1%、滑價 0.05%（每邊）；無交易稅、無漲跌停、無股利
+- 日線以 UTC 00:00 切；第 d 天收盤翻轉 → 第 d+1 天開盤成交
 """
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -20,18 +21,27 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-RAW = ROOT / "data" / "raw" / "finmind"
-END = pd.Timestamp("2021-12-31")  # 最終 holdout 之前
+RAW = ROOT / "data" / "raw" / "crypto"
+REPORTS = ROOT / "reports" / "btc"
+MAIN = "BTC"
+WARMUP_START = pd.Timestamp("2012-01-01")  # 只供指標暖機
+START = pd.Timestamp("2013-01-01")         # 研究期起點
+TEST_START = "2016-01-01"                  # Stage 3/4 測試期起點
+END = pd.Timestamp("2021-12-31")           # 最終 holdout 之前
+ANN = 365                                  # 年化（每天都交易）
+CLOSE_UTC_HOURS = 24                       # 日線收盤 = 當天 UTC 24:00
 
-LOT = 1000
-FEE = 0.001425
-FEE_MIN = 20.0
-TAX = 0.001
-SLIP_TICKS = 2
+LOT = 0.0001
+FEE = 0.001
+FEE_MIN = 0.0
+TAX = 0.0
+SLIP_TICKS = 1
+SLIP_PCT = 0.0005
 
 
 def tick(p):
-    return 0.01 if p < 50 else 0.05
+    """滑價單位：價格的 0.05%（SLIP_TICKS 個）。"""
+    return SLIP_PCT * p
 
 
 def fee(amount):
@@ -39,40 +49,23 @@ def fee(amount):
 
 
 # ---------------------------------------------------------------- 資料
-def load_0050():
-    """實際價格、還原價格、除息現金、漲跌停價。"""
-    px = pd.read_parquet(RAW / "px_0050.parquet")
-    px["date"] = pd.to_datetime(px["date"])
-    px = px[(px["date"] <= END) & (px["open"] > 0) & (px["close"] > 0)]
-    px = px.set_index("date").sort_index().rename(columns={"max": "high", "min": "low"})
-    px = px[["open", "high", "low", "close"]]
-
-    div = pd.read_parquet(RAW / "div_0050.parquet")
-    div["date"] = pd.to_datetime(div["date"])
-    div = div[div["date"] <= END]
-
-    factor = pd.Series(1.0, index=px.index)
-    cash_div = pd.Series(0.0, index=px.index)
-    ref = px["close"].shift(1)  # 漲跌停基準：前一日收盤，除息日用參考價
-    for _, r in div.iterrows():
-        factor[factor.index < r["date"]] *= r["after_price"] / r["before_price"]
-        if r["date"] in px.index:
-            cash_div[r["date"]] = r["before_price"] - r["after_price"]
-            ref[r["date"]] = r["after_price"]
-    adj = px.mul(factor, axis=0)
-
-    lim = np.where(px.index < pd.Timestamp("2015-06-01"), 0.07, 0.10)
-    up_raw, dn_raw = ref * (1 + lim), ref * (1 - lim)
-    up = [np.floor(u / tick(u) + 1e-9) * tick(u) if pd.notna(u) else np.nan for u in up_raw]
-    dn = [np.ceil(d / tick(d) - 1e-9) * tick(d) if pd.notna(d) else np.nan for d in dn_raw]
-
-    m = px.copy()
-    m[["adj_open", "adj_high", "adj_low", "adj_close"]] = adj.values
-    m["factor"] = factor
-    m["cash_div"] = cash_div
-    m["limit_up"] = np.round(up, 2)
-    m["limit_down"] = np.round(dn, 2)
+def load_main():
+    """BTC/USD（Bitstamp）。沒有還原、股利、漲跌停：欄位與 0050 版本相容。"""
+    px = pd.read_parquet(RAW / "btc_bitstamp.parquet")
+    px = px[(px.index >= WARMUP_START) & (px.index <= END)]
+    px = px[(px["open"] > 0) & (px["close"] > 0)].sort_index()
+    m = px[["open", "high", "low", "close"]].copy()
+    for c in ["open", "high", "low", "close"]:
+        m[f"adj_{c}"] = m[c]
+    m["volume"] = px["volume"]
+    m["factor"] = 1.0
+    m["cash_div"] = 0.0
+    m["limit_up"] = np.nan
+    m["limit_down"] = np.nan
     return m
+
+
+load_0050 = load_main  # 舊名稱相容
 
 
 # ---------------------------------------------------------------- 回測
@@ -85,7 +78,7 @@ class Result:
 
 
 def run(m, sig, capital=1_000_000, risk_pct=0.01):
-    """m：load_0050() 的結果；sig：enter / exit / stop_adj，索引為決策日 t。"""
+    """m：load_main() 的結果；sig：enter / exit / stop_adj，索引為決策日 t。"""
     sig = sig.reindex(m.index)
     cash, lots = float(capital), 0
     eq, pos, trades = [], [], []
@@ -185,7 +178,7 @@ def stats(equity, position=None, close=None):
     out = {
         "total_return": equity.iloc[-1] / equity.iloc[0] - 1,
         "cagr": (equity.iloc[-1] / equity.iloc[0]) ** (1 / yrs) - 1,
-        "sharpe": r.mean() / r.std() * np.sqrt(252) if r.std() > 0 else 0.0,
+        "sharpe": r.mean() / r.std() * np.sqrt(ANN) if r.std() > 0 else 0.0,
         "max_drawdown": (equity / equity.cummax() - 1).min(),
     }
     if position is not None:

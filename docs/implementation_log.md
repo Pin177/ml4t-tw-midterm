@@ -60,3 +60,15 @@
 - v3：v2 ＋ 月相 3 個（`moon_sin`、`moon_cos`、`moon_full_window`），用已知滿月／新月日期驗證。
 - `stages/s44_feature_ic.py`：單一 feature 的 Spearman（各 fold 開發期、月份群集 CI、測試期對照）。
 - 結果：`reports/stage4_v2/`、`reports/stage4_v3/`。同一套驗證規則，試驗數各 6,894 組。
+
+---
+
+## BTC 分支（`btc-supertrend`）
+
+### 步驟 B1：資料與引擎
+- `data/fetch_crypto.py`：Bitstamp BTC/USD 日線（2012–2021）、Yahoo SPY（2011-06–2021）、Binance 718 個 USDT 交易對（含已下市，清單取自 data.binance.vision；2017-07–2021）、每年前 20 大幣種池。所有請求結束時間 ≤ 2021-12-31。
+- `stages/backtest.py` 改成 BTC 常數（methodology 第 10 節），其餘階段程式共用；0050 專用的地方（台積電、除息、漲跌停、減資）換成對應項目。
+- `s32_models.Prep`：訓練期整欄缺值（ETH 2017 前）補 0；`s31` 跳過樣本不足的因子分組；`s42` 比照 Stage 3 處理「沒有設定達到最少接受筆數 → 全部拒絕」。
+
+### 步驟 B2：全部階段
+- Baseline、Stage 2（驗證 2017–2021）、Stage 3（測試 2016–2021）、Stage 4 v1／v2／v3 與單一 feature IC。結果在 `reports/btc/`。

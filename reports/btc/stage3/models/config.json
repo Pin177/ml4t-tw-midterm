@@ -1,0 +1,1161 @@
+{
+ "seed": 0,
+ "folds": [
+  {
+   "fold": 1,
+   "dev_end": "2015-12-31",
+   "test": [
+    "2016-01-01",
+    "2017-12-31"
+   ]
+  },
+  {
+   "fold": 2,
+   "dev_end": "2017-12-31",
+   "test": [
+    "2018-01-01",
+    "2019-12-31"
+   ]
+  },
+  {
+   "fold": 3,
+   "dev_end": "2019-12-31",
+   "test": [
+    "2020-01-01",
+    "2021-12-31"
+   ]
+  }
+ ],
+ "inner_first_year": 2015,
+ "pcts": [
+  0,
+  10,
+  20,
+  30,
+  40,
+  50,
+  60,
+  70
+ ],
+ "min_accept": 5,
+ "capital": 1000000,
+ "risk": 0.01,
+ "features": [
+  "adx_14",
+  "di_diff_14",
+  "rs_5",
+  "rs_20",
+  "rs_60",
+  "rs_eth_20",
+  "rs_eth_60",
+  "ama_slope",
+  "rg_calm_up",
+  "rg_volatile_up",
+  "rg_volatile_down",
+  "rg_calm_down",
+  "hmm_p_high",
+  "hmm_entropy",
+  "rsi",
+  "rsi_minus_ma",
+  "st_dist_atr",
+  "atr_pct",
+  "prev_down_len",
+  "prev_trade_ret"
+ ],
+ "top10_cut_R": 6.004069452211271,
+ "trials_logged": 5217,
+ "grids": {
+  "M1_single": "single_grid",
+  "M2_logit_A": [
+   {
+    "C": 0.01
+   },
+   {
+    "C": 0.1
+   },
+   {
+    "C": 1
+   }
+  ],
+  "M2_logit_B": [
+   {
+    "C": 0.01
+   },
+   {
+    "C": 0.1
+   },
+   {
+    "C": 1
+   }
+  ],
+  "M2_ridge_C": [
+   {
+    "alpha": 1
+   },
+   {
+    "alpha": 10
+   },
+   {
+    "alpha": 100
+   }
+  ],
+  "M3_tree_A": [
+   {
+    "depth": 1,
+    "leaf": 5,
+    "nodes": 4,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 1,
+    "leaf": 5,
+    "nodes": 4,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 1,
+    "leaf": 5,
+    "nodes": 4,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 1,
+    "leaf": 5,
+    "nodes": 8,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 1,
+    "leaf": 5,
+    "nodes": 8,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 1,
+    "leaf": 5,
+    "nodes": 8,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 1,
+    "leaf": 8,
+    "nodes": 4,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 1,
+    "leaf": 8,
+    "nodes": 4,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 1,
+    "leaf": 8,
+    "nodes": 4,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 1,
+    "leaf": 8,
+    "nodes": 8,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 1,
+    "leaf": 8,
+    "nodes": 8,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 1,
+    "leaf": 8,
+    "nodes": 8,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 1,
+    "leaf": 12,
+    "nodes": 4,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 1,
+    "leaf": 12,
+    "nodes": 4,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 1,
+    "leaf": 12,
+    "nodes": 4,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 1,
+    "leaf": 12,
+    "nodes": 8,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 1,
+    "leaf": 12,
+    "nodes": 8,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 1,
+    "leaf": 12,
+    "nodes": 8,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 2,
+    "leaf": 5,
+    "nodes": 4,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 2,
+    "leaf": 5,
+    "nodes": 4,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 2,
+    "leaf": 5,
+    "nodes": 4,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 2,
+    "leaf": 5,
+    "nodes": 8,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 2,
+    "leaf": 5,
+    "nodes": 8,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 2,
+    "leaf": 5,
+    "nodes": 8,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 2,
+    "leaf": 8,
+    "nodes": 4,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 2,
+    "leaf": 8,
+    "nodes": 4,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 2,
+    "leaf": 8,
+    "nodes": 4,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 2,
+    "leaf": 8,
+    "nodes": 8,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 2,
+    "leaf": 8,
+    "nodes": 8,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 2,
+    "leaf": 8,
+    "nodes": 8,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 2,
+    "leaf": 12,
+    "nodes": 4,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 2,
+    "leaf": 12,
+    "nodes": 4,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 2,
+    "leaf": 12,
+    "nodes": 4,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 2,
+    "leaf": 12,
+    "nodes": 8,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 2,
+    "leaf": 12,
+    "nodes": 8,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 2,
+    "leaf": 12,
+    "nodes": 8,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 3,
+    "leaf": 5,
+    "nodes": 4,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 3,
+    "leaf": 5,
+    "nodes": 4,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 3,
+    "leaf": 5,
+    "nodes": 4,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 3,
+    "leaf": 5,
+    "nodes": 8,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 3,
+    "leaf": 5,
+    "nodes": 8,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 3,
+    "leaf": 5,
+    "nodes": 8,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 3,
+    "leaf": 8,
+    "nodes": 4,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 3,
+    "leaf": 8,
+    "nodes": 4,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 3,
+    "leaf": 8,
+    "nodes": 4,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 3,
+    "leaf": 8,
+    "nodes": 8,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 3,
+    "leaf": 8,
+    "nodes": 8,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 3,
+    "leaf": 8,
+    "nodes": 8,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 3,
+    "leaf": 12,
+    "nodes": 4,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 3,
+    "leaf": 12,
+    "nodes": 4,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 3,
+    "leaf": 12,
+    "nodes": 4,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 3,
+    "leaf": 12,
+    "nodes": 8,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 3,
+    "leaf": 12,
+    "nodes": 8,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 3,
+    "leaf": 12,
+    "nodes": 8,
+    "ccp_pct": 50
+   }
+  ],
+  "M3_tree_B": [
+   {
+    "depth": 1,
+    "leaf": 5,
+    "nodes": 4,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 1,
+    "leaf": 5,
+    "nodes": 4,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 1,
+    "leaf": 5,
+    "nodes": 4,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 1,
+    "leaf": 5,
+    "nodes": 8,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 1,
+    "leaf": 5,
+    "nodes": 8,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 1,
+    "leaf": 5,
+    "nodes": 8,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 1,
+    "leaf": 8,
+    "nodes": 4,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 1,
+    "leaf": 8,
+    "nodes": 4,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 1,
+    "leaf": 8,
+    "nodes": 4,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 1,
+    "leaf": 8,
+    "nodes": 8,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 1,
+    "leaf": 8,
+    "nodes": 8,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 1,
+    "leaf": 8,
+    "nodes": 8,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 1,
+    "leaf": 12,
+    "nodes": 4,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 1,
+    "leaf": 12,
+    "nodes": 4,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 1,
+    "leaf": 12,
+    "nodes": 4,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 1,
+    "leaf": 12,
+    "nodes": 8,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 1,
+    "leaf": 12,
+    "nodes": 8,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 1,
+    "leaf": 12,
+    "nodes": 8,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 2,
+    "leaf": 5,
+    "nodes": 4,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 2,
+    "leaf": 5,
+    "nodes": 4,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 2,
+    "leaf": 5,
+    "nodes": 4,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 2,
+    "leaf": 5,
+    "nodes": 8,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 2,
+    "leaf": 5,
+    "nodes": 8,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 2,
+    "leaf": 5,
+    "nodes": 8,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 2,
+    "leaf": 8,
+    "nodes": 4,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 2,
+    "leaf": 8,
+    "nodes": 4,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 2,
+    "leaf": 8,
+    "nodes": 4,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 2,
+    "leaf": 8,
+    "nodes": 8,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 2,
+    "leaf": 8,
+    "nodes": 8,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 2,
+    "leaf": 8,
+    "nodes": 8,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 2,
+    "leaf": 12,
+    "nodes": 4,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 2,
+    "leaf": 12,
+    "nodes": 4,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 2,
+    "leaf": 12,
+    "nodes": 4,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 2,
+    "leaf": 12,
+    "nodes": 8,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 2,
+    "leaf": 12,
+    "nodes": 8,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 2,
+    "leaf": 12,
+    "nodes": 8,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 3,
+    "leaf": 5,
+    "nodes": 4,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 3,
+    "leaf": 5,
+    "nodes": 4,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 3,
+    "leaf": 5,
+    "nodes": 4,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 3,
+    "leaf": 5,
+    "nodes": 8,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 3,
+    "leaf": 5,
+    "nodes": 8,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 3,
+    "leaf": 5,
+    "nodes": 8,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 3,
+    "leaf": 8,
+    "nodes": 4,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 3,
+    "leaf": 8,
+    "nodes": 4,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 3,
+    "leaf": 8,
+    "nodes": 4,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 3,
+    "leaf": 8,
+    "nodes": 8,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 3,
+    "leaf": 8,
+    "nodes": 8,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 3,
+    "leaf": 8,
+    "nodes": 8,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 3,
+    "leaf": 12,
+    "nodes": 4,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 3,
+    "leaf": 12,
+    "nodes": 4,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 3,
+    "leaf": 12,
+    "nodes": 4,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 3,
+    "leaf": 12,
+    "nodes": 8,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 3,
+    "leaf": 12,
+    "nodes": 8,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 3,
+    "leaf": 12,
+    "nodes": 8,
+    "ccp_pct": 50
+   }
+  ],
+  "M4_tree_C": [
+   {
+    "depth": 1,
+    "leaf": 5,
+    "nodes": 4,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 1,
+    "leaf": 5,
+    "nodes": 4,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 1,
+    "leaf": 5,
+    "nodes": 4,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 1,
+    "leaf": 5,
+    "nodes": 8,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 1,
+    "leaf": 5,
+    "nodes": 8,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 1,
+    "leaf": 5,
+    "nodes": 8,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 1,
+    "leaf": 8,
+    "nodes": 4,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 1,
+    "leaf": 8,
+    "nodes": 4,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 1,
+    "leaf": 8,
+    "nodes": 4,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 1,
+    "leaf": 8,
+    "nodes": 8,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 1,
+    "leaf": 8,
+    "nodes": 8,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 1,
+    "leaf": 8,
+    "nodes": 8,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 1,
+    "leaf": 12,
+    "nodes": 4,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 1,
+    "leaf": 12,
+    "nodes": 4,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 1,
+    "leaf": 12,
+    "nodes": 4,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 1,
+    "leaf": 12,
+    "nodes": 8,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 1,
+    "leaf": 12,
+    "nodes": 8,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 1,
+    "leaf": 12,
+    "nodes": 8,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 2,
+    "leaf": 5,
+    "nodes": 4,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 2,
+    "leaf": 5,
+    "nodes": 4,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 2,
+    "leaf": 5,
+    "nodes": 4,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 2,
+    "leaf": 5,
+    "nodes": 8,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 2,
+    "leaf": 5,
+    "nodes": 8,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 2,
+    "leaf": 5,
+    "nodes": 8,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 2,
+    "leaf": 8,
+    "nodes": 4,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 2,
+    "leaf": 8,
+    "nodes": 4,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 2,
+    "leaf": 8,
+    "nodes": 4,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 2,
+    "leaf": 8,
+    "nodes": 8,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 2,
+    "leaf": 8,
+    "nodes": 8,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 2,
+    "leaf": 8,
+    "nodes": 8,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 2,
+    "leaf": 12,
+    "nodes": 4,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 2,
+    "leaf": 12,
+    "nodes": 4,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 2,
+    "leaf": 12,
+    "nodes": 4,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 2,
+    "leaf": 12,
+    "nodes": 8,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 2,
+    "leaf": 12,
+    "nodes": 8,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 2,
+    "leaf": 12,
+    "nodes": 8,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 3,
+    "leaf": 5,
+    "nodes": 4,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 3,
+    "leaf": 5,
+    "nodes": 4,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 3,
+    "leaf": 5,
+    "nodes": 4,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 3,
+    "leaf": 5,
+    "nodes": 8,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 3,
+    "leaf": 5,
+    "nodes": 8,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 3,
+    "leaf": 5,
+    "nodes": 8,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 3,
+    "leaf": 8,
+    "nodes": 4,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 3,
+    "leaf": 8,
+    "nodes": 4,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 3,
+    "leaf": 8,
+    "nodes": 4,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 3,
+    "leaf": 8,
+    "nodes": 8,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 3,
+    "leaf": 8,
+    "nodes": 8,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 3,
+    "leaf": 8,
+    "nodes": 8,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 3,
+    "leaf": 12,
+    "nodes": 4,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 3,
+    "leaf": 12,
+    "nodes": 4,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 3,
+    "leaf": 12,
+    "nodes": 4,
+    "ccp_pct": 50
+   },
+   {
+    "depth": 3,
+    "leaf": 12,
+    "nodes": 8,
+    "ccp_pct": 0
+   },
+   {
+    "depth": 3,
+    "leaf": 12,
+    "nodes": 8,
+    "ccp_pct": 25
+   },
+   {
+    "depth": 3,
+    "leaf": 12,
+    "nodes": 8,
+    "ccp_pct": 50
+   }
+  ],
+  "M5_rf_A": [
+   {
+    "depth": 2,
+    "leaf": 5
+   },
+   {
+    "depth": 2,
+    "leaf": 10
+   },
+   {
+    "depth": 3,
+    "leaf": 5
+   },
+   {
+    "depth": 3,
+    "leaf": 10
+   }
+  ],
+  "M5_rf_C": [
+   {
+    "depth": 2,
+    "leaf": 5
+   },
+   {
+    "depth": 2,
+    "leaf": 10
+   },
+   {
+    "depth": 3,
+    "leaf": 5
+   },
+   {
+    "depth": 3,
+    "leaf": 10
+   }
+  ],
+  "M6_lgbm_A": [
+   {
+    "trees": 50,
+    "mcs": 5
+   },
+   {
+    "trees": 50,
+    "mcs": 10
+   },
+   {
+    "trees": 100,
+    "mcs": 5
+   },
+   {
+    "trees": 100,
+    "mcs": 10
+   }
+  ],
+  "M6_lgbm_C": [
+   {
+    "trees": 50,
+    "mcs": 5
+   },
+   {
+    "trees": 50,
+    "mcs": 10
+   },
+   {
+    "trees": 100,
+    "mcs": 5
+   },
+   {
+    "trees": 100,
+    "mcs": 10
+   }
+  ],
+  "M7_rulefit_C": [
+   {
+    "rules": 5
+   },
+   {
+    "rules": 10
+   }
+  ]
+ }
+}

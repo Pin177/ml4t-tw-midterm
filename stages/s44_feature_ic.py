@@ -54,10 +54,10 @@ def main():
                 g = x.groupby(b, observed=True).agg(n=("R", "size"), mean_R=("R", "mean"), win=("win", "mean"),
                                                     whipsaw=("whipsaw_10", "mean"))
                 bks.append(g.reset_index(names="bucket").assign(fold=fold["fold"], feature=c))
-    t = ev[ev["signal_date"] >= "2013-01-01"].reset_index(drop=True)
+    t = ev[ev["signal_date"] >= s41.bt.TEST_START].reset_index(drop=True)
     for c in feats:
         x = t[[c, "R"]].dropna()
-        rows.append(dict(fold="test_2013_2021", feature=c, n=len(x), is_new=c not in s41.FEATURES,
+        rows.append(dict(fold="test_period", feature=c, n=len(x), is_new=c not in s41.FEATURES,
                          ic_R=x[c].corr(x["R"], method="spearman")))
     ic = pd.DataFrame(rows)
     ic.to_csv(OUT / "feature_ic.csv", index=False)
@@ -70,9 +70,9 @@ def main():
     y = np.arange(len(order))
     ax.errorbar(f3.loc[order, "ic_R"], y, xerr=[f3.loc[order, "ic_R"] - f3.loc[order, "ci_lo"],
                                                 f3.loc[order, "ci_hi"] - f3.loc[order, "ic_R"]],
-                fmt="o", color="tab:blue", label="dev fold 3 (exited < 2019), 95% CI month-cluster")
-    ax.scatter(piv.loc[order, 1], y + 0.2, marker="|", color="grey", label="dev fold 1 (< 2013)")
-    ax.scatter(piv.loc[order, "test_2013_2021"], y - 0.2, marker="x", color="tab:red", label="test 2013-2021 (reference only)")
+                fmt="o", color="tab:blue", label="dev fold 3 (fold 3 dev), 95% CI month-cluster")
+    ax.scatter(piv.loc[order, 1], y + 0.2, marker="|", color="grey", label="dev fold 1")
+    ax.scatter(piv.loc[order, "test_period"], y - 0.2, marker="x", color="tab:red", label="test period (reference only)")
     ax.axvline(0, color="black", lw=0.8)
     ax.set_yticks(y, [f"{c} *" if c not in s41.FEATURES else c for c in order], fontsize=8)
     ax.set_xlabel("Spearman(feature, event R)")

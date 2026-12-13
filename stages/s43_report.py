@@ -27,7 +27,10 @@ NAMES = {"M0": "M0 原始 Supertrend", "P2_logit_A": "Logistic・獲利", "P2_ri
 def score_buckets(dec):
     rows = []
     for m, d in dec.groupby("model"):
-        d = d[d["R"].notna()].copy()
+        d = d[d["R"].notna() & d["score"].notna()].copy()
+        d = d[d.groupby("fold")["score"].transform("size") >= 5]  # 全部拒絕的 fold 沒有分數
+        if d.empty:
+            continue
         d["q"] = d.groupby("fold")["score"].transform(lambda s: pd.qcut(s.rank(method="first"), 5, labels=False))
         g = d.groupby("q")["R"].agg(["mean", "size"])
         rows.append(dict(model=m, **{f"q{int(k) + 1}": v for k, v in g["mean"].items()},
@@ -49,12 +52,12 @@ def main():
     tot = pd.read_csv(OUT / "results_all.csv")
     byf = pd.read_csv(OUT / "results_by_fold.csv")
     dec = pd.read_csv(OUT / "decisions_pool.csv", parse_dates=["signal_date"])
-    eq = pd.read_csv(OUT / "equity_0050.csv", index_col=0, parse_dates=True)
+    eq = pd.read_csv(OUT / "equity_main.csv", index_col=0, parse_dates=True)
     imp = pd.read_csv(OUT / "importance.csv")
     diag = pd.read_csv(s41.OUT / "diagnosis.csv", index_col=0)["value"]
     pool = pd.read_csv(OUT / "pool_events.csv", parse_dates=["signal_date"])
     cfg = json.loads((OUT / "config.json").read_text())
-    uni = pd.read_csv(s41.UNI / "universe.csv", dtype={"stock_id": str})
+    uni = pd.read_csv(s41.UNI / "universe.csv")
     tot["name"] = tot["model"].map(NAMES)
 
     # 圖：分數五分位的實際 R（跨股票測試事件）
@@ -63,12 +66,12 @@ def main():
     w = 0.08
     for i, (_, r) in enumerate(sb.iterrows()):
         ax.bar(np.arange(5) + (i - len(sb) / 2) * w, [r.get(f"q{k}") for k in range(1, 6)], width=w, label=r["model"])
-    base = pool[(pool["signal_date"] >= "2013-01-01") & pool["R"].notna()]["R"].mean()
+    base = pool[(pool["signal_date"] >= s41.bt.TEST_START) & pool["R"].notna()]["R"].mean()
     ax.axhline(base, color="black", lw=1, ls="--", label="all candidates")
     ax.set_xticks(range(5), ["q1 (low score)", "q2", "q3", "q4", "q5 (high score)"])
     ax.set_ylabel("mean event R")
     ax.legend(fontsize=7, ncol=4)
-    ax.set_title("Pooled test events 2013-2021: realised R by model-score quintile (within fold)")
+    ax.set_title("Pooled test events 2016-2021: realised R by model-score quintile (within fold)")
     fig.tight_layout()
     fig.savefig(FIG / "score_quintiles_pool.png", dpi=110)
     plt.close(fig)
@@ -82,10 +85,10 @@ def main():
         ax[1].plot(eq.index, eq[c] / eq[c].cummax() - 1, lw=1.6 if c == "M0" else 1,
                    color="black" if c == "M0" else None)
     ax[0].legend(fontsize=8, ncol=4)
-    ax[0].set_title("0050 trading, test periods 2013-2021 (models trained on pooled events)")
+    ax[0].set_title("BTC trading, test periods 2016-2021 (models trained on pooled events)")
     ax[1].set_ylabel("drawdown")
     fig.tight_layout()
-    fig.savefig(FIG / "equity_0050.png", dpi=110)
+    fig.savefig(FIG / "equity_main.png", dpi=110)
     plt.close(fig)
 
     for kind in ["importance", "coef"]:
@@ -126,7 +129,7 @@ def main():
                     ["模型", "總報酬", "Sharpe", "最大回撤", "交易", "接受率", "接受的平均 R", "Top 10% 保留",
                      "與 M0 Sharpe 差 95% CI", "勝過隨機", "成本加倍 Sharpe"])
 
-    f_rows = ["| 模型 | " + " | ".join(f"fold {k} 差 R／AUC／0050 Sharpe" for k in (1, 2, 3)) + " |", "|" + "---|" * 4]
+    f_rows = ["| 模型 | " + " | ".join(f"fold {k} 差 R／AUC／BTC Sharpe" for k in (1, 2, 3)) + " |", "|" + "---|" * 4]
     for k in NAMES:
         if k == "M0":
             continue
@@ -137,22 +140,23 @@ def main():
             cells.append("—" if r is None else f"{num(r['pool_diff_R'], 3, True)}／{num(r['pool_auc'])}／{num(r['sharpe'])}")
         f_rows.append(f"| {NAMES[k]} | " + " | ".join(cells) + " |")
     m0f = byf[byf["model"] == "M0"].set_index("fold")["sharpe"]
-    f_rows.append("| M0（0050 Sharpe） | " + " | ".join(num(m0f.get(k)) for k in (1, 2, 3)) + " |")
+    f_rows.append("| M0（BTC Sharpe） | " + " | ".join(num(m0f.get(k)) for k in (1, 2, 3)) + " |")
     t_fold = "\n".join(f_rows)
 
     sel = byf[byf["model"] != "M0"][["model", "fold", "params", "threshold", "n_train", "inner_n", "inner_accepted"]]
     t_sel = table(sel, [lambda r: r["model"], lambda r: str(r["fold"]), lambda r: f"`{r['params']}`",
-                        lambda r: str(r["threshold"]), lambda r: f"{int(r['n_train'])}",
-                        lambda r: f"{int(r['inner_accepted'])}／{int(r['inner_n'])}"],
+                        lambda r: str(r["threshold"]),
+                        lambda r: "—" if pd.isna(r["n_train"]) else f"{int(r['n_train'])}",
+                        lambda r: "—" if pd.isna(r["inner_n"]) else f"{int(r['inner_accepted'])}／{int(r['inner_n'])}"],
                   ["模型", "fold", "選出參數", "門檻", "最終訓練事件", "內層接受／事件"])
 
     pe = pool[pool["R"].notna()]
-    md = f"""# Stage 4：跨股票事件的 meta-labeling
+    md = f"""# Stage 4（BTC）：跨幣種事件的 meta-labeling
 
 > 只列數字與觀察，去留由研究者決定。規則見 `docs/methodology.md` 第 8 節。
-> ⚠️ 2013–2021 在 Stage 2、3 已被看過，結果偏樂觀；最終 holdout（2022–2026）未使用。
+> ⚠️ 2016–2021 在 Stage 2、3 已被看過，結果偏樂觀；最終 holdout（2022–2026）未使用。
 
-## 1. Stage 3 為什麼學不起來（0050 事件 2004–2021，`diagnosis.csv`）
+## 1. BTC 事件的結構（2013–2021，`diagnosis.csv`）
 
 | 項目 | 數值 |
 |---|---|
@@ -168,12 +172,12 @@ def main():
 
 ## 2. 資料
 
-- 股票池：2005–2021 每年 30 檔（前一年成交值前 30 大），聯集 {uni['stock_id'].nunique()} 檔；加上 0050。
+- 幣種池：2018–2021 每年前 20 大（前一年 Binance USDT 成交額；2018 只有 5 個），聯集 {uni['coin'].nunique()} 個；加上 BTC（Bitstamp，2013 起）。
 - 事件：{len(pool)} 筆（{int(pe.shape[0])} 筆已出場），勝率 {pct(pe['win'].mean(), 0)}，平均 R {num(pe['R'].mean(), 3, True)}。
-- 測試期（2013–2021）跨股票候選事件 {int(tot.loc[tot['model'] == 'M0', 'pool_candidates'].iloc[0])} 筆；0050 候選事件 {int(tot.loc[tot['model'] == 'M0', 'candidates'].iloc[0])} 筆。
+- 測試期（2016–2021）跨幣種候選事件 {int(tot.loc[tot['model'] == 'M0', 'pool_candidates'].iloc[0])} 筆；BTC 候選事件 {int(tot.loc[tot['model'] == 'M0', 'candidates'].iloc[0])} 筆。
 - 試驗數：{cfg['trials_logged']} 組。
 
-## 3. 跨股票測試事件（2013–2021）：濾網有沒有分出好壞
+## 3. 跨幣種測試事件（2016–2021）：濾網有沒有分出好壞
 
 {t_pool}
 
@@ -181,11 +185,11 @@ def main():
 
 ![quintiles](figures/score_quintiles_pool.png)
 
-## 4. 套用到 0050 的實際交易（完整回測）
+## 4. 套用到 BTC 的實際交易（完整回測）
 
 {t_0050}
 
-![equity](figures/equity_0050.png)
+![equity](figures/equity_main.png)
 
 ## 5. 各 fold
 
@@ -199,10 +203,10 @@ def main():
 
 ## 7. 限制
 
-- 股票的成本（證交稅 0.3%）比 0050 高，跨股票事件的平均 R 因此較低；模型學的是「哪些翻多比較好」，套到 0050 時假設同樣的規律成立。
-- 股票池每年 30 檔，同一天的事件彼此相關（大盤一起翻多），有效樣本數比筆數少；信賴區間以月份群集 bootstrap 處理。
-- 還原後仍有異常跳動的事件已剔除；減資、分割資料若有遺漏，仍可能殘留少量錯誤標籤。
-- 2013–2021 已被看過多次；最終 holdout 才是乾淨的檢驗。
+- 加密貨幣日線 Supertrend 翻多很少（每個幣每年約 3–4 次），跨幣種事件只有約 250 筆，遠少於 0050 股票池；2016–2017 的開發期幾乎只有 BTC 自己的事件。
+- 與 Stage 3 相同的規則：內層驗證沒有任何設定達到最少接受筆數時，該 fold **全部拒絕**（不交易），選出參數表中門檻標示 `none`。fold 1（2016–2017）的開發期只有 BTC 事件，多數模型因此在 2016–2017 不交易，這會壓低它們和 M0 的比較。
+- 幣種之間高度相關（大多跟著 BTC），有效樣本數比筆數少；信賴區間以月份群集 bootstrap 處理。
+- 2016–2021 已被看過多次；最終 holdout 才是乾淨的檢驗。
 """
     (OUT / "summary.md").write_text(md)
     print("ok")

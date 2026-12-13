@@ -66,14 +66,14 @@ def figures(eq, m):
             x.axvline(pd.Timestamp(f["test"][0]), color="grey", ls=":", lw=0.8)
     ax[0].set_ylabel("equity / capital")
     ax[0].legend(fontsize=8, ncol=4)
-    ax[0].set_title("Test periods 2013-2021 (3 folds chained; 1% risk per trade, avg exposure ~10%)")
+    ax[0].set_title("BTC test periods 2016-2021 (3 folds chained; 1% risk per trade)")
     ax[1].set_ylabel("drawdown")
     fig.tight_layout()
     fig.savefig(FIG / "equity_drawdown.png", dpi=110)
     plt.close(fig)
 
     fig, ax = plt.subplots(figsize=(11, 4))
-    ax.plot(bh.index, bh / s32.CAPITAL, color="grey", label="buy & hold 0050")
+    ax.plot(bh.index, bh / s32.CAPITAL, color="grey", label="buy & hold BTC")
     ax.plot(eq.index, eq["M0"] / s32.CAPITAL, color="black", label="M0")
     ax.legend()
     ax.set_title("Scale reference: buy & hold vs M0 (same test periods)")
@@ -95,7 +95,7 @@ def accepted_rejected_plot(dec):
     ax.set_xticks(range(len(models)), models, rotation=45, ha="right", fontsize=8)
     ax.set_ylabel("event R (counterfactual)")
     ax.legend()
-    ax.set_title("Test candidates 2013-2021: accepted vs rejected")
+    ax.set_title("BTC test candidates 2016-2021: accepted vs rejected")
     fig.tight_layout()
     fig.savefig(FIG / "accepted_vs_rejected.png", dpi=110)
     plt.close(fig)
@@ -247,17 +247,17 @@ def main():
     md = f"""# Stage 3：多因子濾網研究（Supertrend meta-labeling）
 
 > 只列數字與觀察，不判斷因子或模型的去留。規則見 `docs/methodology.md` 第 7 節。
-> 測試期 2013–2021（3 個擴展 fold，每段 3 年，各自從空手、1,000,000 元、每筆風險 1% 開始），全部用完整回測引擎、扣成本。
-> ⚠️ 2013–2021 在 Stage 2 已被看過兩輪，結果偏樂觀。最終 holdout（2022–2026）尚未使用。
+> BTC/USD（Bitstamp）。測試期 2016–2021（3 個擴展 fold，每段 2 年，各自從空手、1,000,000 美元、每筆風險 1% 開始），全部用完整回測引擎、扣成本（手續費 0.1%＋滑價 0.05% 每邊）。
+> ⚠️ 2017–2021 在 Stage 2 已被看過，結果偏樂觀。最終 holdout（2022–2026）尚未使用。
 
 ## 1. 資料規模
 
-- 事件：2004–2021 共 {len(ev)} 次翻多（{int(ev['R'].notna().sum())} 筆已出場），勝率 {pct(ev['win'].mean(), 0)}，平均 R {num(ev['R'].mean(), sign=True)}。
+- 事件：2013–2021 共 {len(ev)} 次翻多（{int(ev['R'].notna().sum())} 筆已出場），勝率 {pct(ev['win'].mean(), 0)}，平均 R {num(ev['R'].mean(), sign=True)}。
 - 測試期候選事件 {int(m0['candidates'])} 筆；Top 10% 的門檻是 R ≥ {cfg['top10_cut_R']:.2f}，只有 {int(m0['top10_n'])} 筆。
 - 每個 fold 最終模型的訓練事件：{'／'.join(str(int(((ev['exit_date'] < f['test'][0]) & ev['R'].notna()).sum())) for f in FOLDS)} 筆；內層驗證事件：{'／'.join(f"{v:.0f}" for v in byf.loc[byf['model'] == 'M2_ridge_C', 'inner_n'])} 筆（fold 1／2／3）。
 - 試驗數：{cfg['trials_logged']} 組（設定 × 門檻 × fold），另有 ablation 重跑。
 
-## 2. 交易績效（2013–2021 串接）
+## 2. 交易績效（2016–2021 串接）
 
 {t1}
 
@@ -315,9 +315,9 @@ def main():
 - **樣本太少**：每個 fold 只有 40–70 筆訓練事件、測試期每段約 15 筆。Top 10% 只有 {int(m0['top10_n'])} 筆，保留率每差 1 筆就差 {100 / max(int(m0['top10_n']), 1):.0f} 個百分點。
 - **報酬高度集中**：少數大賺的交易決定了大部分損益，拒絕其中一筆就足以讓結果翻轉。
 - **多重檢定**：{cfg['trials_logged']} 組試驗、13 個模型；表現最好的模型有很大成分可能是運氣。
-- **測試期被看過**：2013–2021 在 Stage 2 用過兩次；只有最終 holdout 是乾淨的。
+- **測試期被看過**：2017–2021 在 Stage 2 用過；只有最終 holdout 是乾淨的。
 - **內層驗證的分數門檻**是用逐年模型的樣本外分數決定，最終模型重訓後分數尺度可能不同（尤其決策樹的機率只有少數幾種值）。
-- 缺值以訓練集中位數補值：HMM 2007 年前、regime 2005 年前。
+- 缺值以訓練集中位數補值（整欄缺值補 0）：ETH 相對強弱 2017-08 前、HMM 2014 年前。
 
 ## 11. 重現
 

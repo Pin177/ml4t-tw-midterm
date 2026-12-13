@@ -7,8 +7,8 @@ import pandas as pd
 import backtest as bt
 import regime as rg
 
-BPY = 245
-price = bt.load_0050()["adj_close"]
+BPY = bt.ANN
+price = bt.load_main()["adj_close"]
 
 build = lambda p: rg.rule_regime(p, bars_per_year=BPY)
 rg.assert_causal(build, price)

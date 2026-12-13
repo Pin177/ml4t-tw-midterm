@@ -11,7 +11,7 @@ import pandas as pd
 
 import backtest as bt
 
-OUT = Path(__file__).resolve().parents[1] / "reports" / "baseline"
+OUT = bt.REPORTS / "baseline"
 ATR_N, MULT = 10, 3.0
 
 
@@ -81,9 +81,9 @@ def main():
     ap.add_argument("--risk", type=float, default=0.01)
     a = ap.parse_args()
 
-    m = bt.load_0050()
+    m = bt.load_main()
     st, sig = signals(m)
-    first = st.index[st["trend"] != 0][1]  # Supertrend 暖機後才開始
+    first = max(st.index[st["trend"] != 0][1], bt.START)  # 暖機後、研究期起點才開始
     m, sig = m.loc[first:], sig.loc[first:]
 
     res = bt.run(m, sig, a.capital, a.risk)

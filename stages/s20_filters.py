@@ -20,19 +20,20 @@ import regime as rg
 import s10_supertrend_baseline as base
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "reports" / "stage2"
-CACHE = ROOT / "data" / "processed" / "hmm_regime.parquet"
+OUT = bt.REPORTS / "stage2"
+CACHE = ROOT / "data" / "processed" / "hmm_regime_btc.parquet"
 CAPITAL, RISK = 1_000_000, 0.01
-BPY = 245
+BPY = bt.ANN
 
-WINDOWS = [dict(w=i + 1, y0=y) for i, y in enumerate(range(2004, 2013, 2))]
+# BTC 研究期只有 9 年（2013–2021）：0050 的 8＋2／6＋2＋2 年視窗按比例減半，每次移動 1 年
+WINDOWS = [dict(w=i + 1, y0=y) for i, y in enumerate(range(2013, 2018))]
 for w in WINDOWS:
     y = w["y0"]
-    w.update(rule_train=(y, y + 7), ml_train=(y, y + 5), ml_test=(y + 6, y + 7), val=(y + 8, y + 9))
+    w.update(rule_train=(y, y + 3), ml_train=(y, y + 2), ml_test=(y + 3, y + 3), val=(y + 4, y + 4))
 
 RULE_GRIDS = {
     "adx": {"n": [10, 14, 20], "thr": [15, 20, 25, 30]},
-    "tsmc_rs": {"N": [1, 5, 10, 20, 40, 60]},
+    "spy_rs": {"N": [1, 5, 10, 20, 40, 60]},
 }
 ML_GRID = {"C": [0.01, 0.1, 1, 10], "pct": [30, 50, 70]}
 ML_FEATURES = {
@@ -50,7 +51,7 @@ def span(y):
 
 # ---------------------------------------------------------------- 資料與指標
 def build():
-    m = bt.load_0050()
+    m = bt.load_main()
     h, l, c = m["adj_high"], m["adj_low"], m["adj_close"]
     st = base.supertrend(h, l, c)
     trend = st["trend"]
@@ -62,9 +63,12 @@ def build():
     for n in RULE_GRIDS["adx"]["n"]:
         a = ind.adx(h, l, c, n)
         f[f"adx_{n}"], f[f"pdi_{n}"], f[f"mdi_{n}"] = a["adx"], a["pdi"], a["mdi"]
-    tsmc = ind.tsmc_adjusted(m.index)
-    for N in RULE_GRIDS["tsmc_rs"]["N"]:
-        f[f"rs_{N}"] = tsmc.pct_change(N) - c.pct_change(N)
+    spy = ind.spy_adjusted(m.index)
+    for N in RULE_GRIDS["spy_rs"]["N"]:
+        f[f"rs_{N}"] = spy.pct_change(N) - c.pct_change(N)  # SPY 減 BTC：正 = BTC 相對弱（正背離）
+    eth = ind.eth_close(m.index)
+    for N in [20, 60]:
+        f[f"rs_eth_{N}"] = eth.pct_change(N, fill_method=None) - c.pct_change(N)
     am = ind.ama(c)
     f["ama_slope"] = am / am.shift(1) - 1
     r = ind.rsi(c)
@@ -176,7 +180,7 @@ def rule_pass(f, name, p):
     if name == "adx":
         n = int(p["n"])
         return (f[f"adx_{n}"] > p["thr"]) & (f[f"pdi_{n}"] > f[f"mdi_{n}"])
-    if name == "tsmc_rs":
+    if name == "spy_rs":
         return f[f"rs_{int(p['N'])}"] > 0
     raise KeyError(name)
 
@@ -255,7 +259,7 @@ def run_ml(name, ctx, until):
         trials.append(df.assign(filter=name, window=w["w"], stage="test"))
 
         def final_pass(bp, w=w):
-            mo = ml_model(lab, f, cols, tr_a, te_b, bp["C"], bp["pct"])  # 訓練 + 測試 8 年重訓
+            mo = ml_model(lab, f, cols, tr_a, te_b, bp["C"], bp["pct"])  # 訓練 + 測試重訓
             if mo["mdl"] is not None:
                 coefs.append(dict(filter=name, window=w["w"], C=bp["C"], pct=bp["pct"],
                                   n_train=mo["n"], train_win_rate=mo["pos"], thr=mo["thr"],
@@ -301,7 +305,7 @@ def baseline_rows(ctx):
 
 
 def combined(ctx):
-    """2012–2021：5 段驗證期的日報酬接起來。"""
+    """2017–2021：5 段驗證期的日報酬接起來。"""
     rows = []
     names = sorted({k[0] for k in ctx["val_equity"]})
     trades = pd.concat(ctx["val_trades"], ignore_index=True)
@@ -368,7 +372,7 @@ def main():
     if a.until == "val":
         sel = pd.concat([pd.DataFrame(baseline_rows(ctx)), sel], ignore_index=True)
         comb = combined(ctx)
-        comb.to_csv(OUT / "combined_2012_2021.csv", index=False)
+        comb.to_csv(OUT / "combined_2017_2021.csv", index=False)
         pd.concat(ctx["val_trades"], ignore_index=True).to_csv(OUT / "val_trades.csv", index=False)
         pd.DataFrame(coefs).to_csv(OUT / "ml_coefficients.csv", index=False)
         print(comb.to_string())
