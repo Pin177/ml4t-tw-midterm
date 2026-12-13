@@ -46,3 +46,10 @@
 - `stages/s31_factors.py`：各 fold 開發期內的因子研究。
 - `stages/s32_models.py`：M0–M7，內層逐年驗證選參數與門檻，外層 3 個 fold 用完整回測評估；隨機拒絕對照、成本加倍、block bootstrap、ablation。
 - `stages/s33_report.py`：圖表與 `reports/stage3/summary.md`。
+
+### 步驟 7：診斷與 Stage 4 跨股票事件（methodology 第 8 節）
+
+- `stages/s40_diagnosis.py`：量化 Stage 3 學不起來的原因（樣本數、報酬集中、成本、檢定力）。
+- `data/fetch_universe.py`：證交所 MI_INDEX（2004-02-11 起）選每年股票池（前一年成交值前 30 大），聯集 143 檔；FinMind 下載日線與除權息。減資資料因 FinMind 免費額度用完只取得 7 檔；研究者決定：有減資紀錄或入選期間有無法解釋跳動的股票整檔排除（16 檔），剩 128 檔、1,656 筆事件。
+- 研究者提供 `trading_data.zip`（2007-04 ~ 2026-10，未還原 OHLCV）：`data/organize_trading_data.py` 切成 research（≤ 2021）與 holdout（2022 起）；0050、2330、TAIEX 與 FinMind 逐日相同。這一輪沒有用到它的內容（價格與 FinMind 相同，缺減資資訊）。
+- `stages/s41_pool_events.py`、`s42_pooled.py`、`s43_report.py`：結果 `reports/stage4/summary.md`。試驗數 6,894 組。
